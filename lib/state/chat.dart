@@ -1,0 +1,122 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../api/api_client.dart';
+import '../api/models.dart';
+
+class ConversationsNotifier extends AsyncNotifier<List<Conversation>> {
+  @override
+  Future<List<Conversation>> build() => ref.read(apiProvider).conversations();
+
+  Future<Conversation> create() async {
+    final c = await ref.read(apiProvider).createConversation();
+    state = AsyncData([c, ...?state.value]);
+    return c;
+  }
+
+  Future<void> delete(String id) async {
+    await ref.read(apiProvider).deleteConversation(id);
+    state = AsyncData([...?state.value?.where((c) => c.id != id)]);
+  }
+
+  /// Titles are set by the server from the first message.
+  Future<void> refresh() async {
+    state = AsyncData(await ref.read(apiProvider).conversations());
+  }
+}
+
+final conversationsProvider =
+    AsyncNotifierProvider<ConversationsNotifier, List<Conversation>>(ConversationsNotifier.new);
+
+class ChatState {
+  const ChatState({this.messages = const [], this.sending = false, this.selectedId});
+
+  final List<Message> messages;
+  final bool sending;
+
+  /// The assistant message whose retrieval is shown in the context panel.
+  final String? selectedId;
+
+  Message? get selected {
+    final assistants = messages.where((m) => !m.isUser);
+    if (assistants.isEmpty) return null;
+    return assistants.firstWhere((m) => m.id == selectedId, orElse: () => assistants.last);
+  }
+
+  ChatState copyWith({List<Message>? messages, bool? sending, String? selectedId}) => ChatState(
+    messages: messages ?? this.messages,
+    sending: sending ?? this.sending,
+    selectedId: selectedId ?? this.selectedId,
+  );
+}
+
+class ChatNotifier extends AsyncNotifier<ChatState> {
+  ChatNotifier(this.conversationId);
+  final String conversationId;
+
+  @override
+  Future<ChatState> build() async =>
+      ChatState(messages: await ref.read(apiProvider).messages(conversationId));
+
+  void select(String messageId) {
+    final s = state.value;
+    if (s != null) state = AsyncData(s.copyWith(selectedId: messageId));
+  }
+
+  /// Sends a message and streams the answer into the message list.
+  Future<void> send(String text) async {
+    final s = state.value ?? const ChatState();
+    if (s.sending) return;
+    final isFirst = s.messages.isEmpty;
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final user = Message(id: 'local-user-$now', role: 'user', content: text);
+    var answer = Message(id: 'local-answer-$now', role: 'assistant', content: '', streaming: true);
+    var messages = [...s.messages, user, answer];
+
+    void emit() {
+      if (!ref.mounted) return;
+      messages = [...messages.take(messages.length - 1), answer];
+      state = AsyncData(ChatState(messages: messages, sending: answer.streaming, selectedId: answer.id));
+    }
+
+    emit();
+    final buffer = StringBuffer();
+    try {
+      await for (final e in ref.read(apiProvider).sendMessage(conversationId, text)) {
+        switch (e.event) {
+          case 'retrieval':
+            answer = answer.copyWith(retrieval: Retrieval.fromJson(e.data));
+          case 'token':
+            buffer.write(e.data['text'] as String);
+            answer = answer.copyWith(content: buffer.toString());
+          case 'done':
+            final saved = Message.fromJson(e.data['message'] as Map<String, dynamic>);
+            final usage = e.data['usage'] as Map<String, dynamic>;
+            answer = answer.copyWith(
+              id: saved.id,
+              content: saved.content,
+              citations: saved.citations,
+              promptTokens: saved.promptTokens,
+              completionTokens: saved.completionTokens,
+              estimatedPromptTokens: (usage['estimatedPromptTokens'] as num?)?.toInt(),
+              streaming: false,
+            );
+          case 'error':
+            answer = answer.copyWith(streaming: false, error: e.data['message'] as String?);
+        }
+        emit();
+      }
+      if (answer.streaming) {
+        answer = answer.copyWith(streaming: false, error: 'The stream ended unexpectedly');
+      }
+    } catch (e) {
+      answer = answer.copyWith(streaming: false, error: '$e');
+    }
+    emit();
+    if (isFirst) unawaited(ref.read(conversationsProvider.notifier).refresh());
+  }
+}
+
+final chatProvider =
+    AsyncNotifierProvider.family<ChatNotifier, ChatState, String>(ChatNotifier.new);

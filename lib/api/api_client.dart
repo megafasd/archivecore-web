@@ -1,0 +1,163 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:fetch_client/fetch_client.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:mime/mime.dart';
+
+import 'models.dart';
+
+/// Business Layer base URL, set at build time: --dart-define=API_BASE=http://host:3000
+const apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://localhost:3000');
+
+final apiProvider = Provider<ApiClient>((ref) => ApiClient(apiBase));
+
+class ApiException implements Exception {
+  ApiException(this.status, this.message);
+  final int status;
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// A file to upload, from the picker or a drag-and-drop.
+class UploadSource {
+  UploadSource({required this.name, required this.size, required this.open, this.mime});
+  final String name;
+  final int size;
+  final Stream<List<int>> Function() open;
+  final String? mime;
+}
+
+/// One server-sent event.
+class SseEvent {
+  SseEvent(this.event, this.data);
+  final String event;
+  final Map<String, dynamic> data;
+}
+
+class ApiClient {
+  ApiClient(this.base);
+  final String base;
+
+  /// fetch() rather than XHR: the default browser client buffers the whole
+  /// response, which would hold back a token stream until it finished.
+  final http.Client _client = FetchClient(mode: RequestMode.cors);
+
+  Uri url(String path) => Uri.parse('$base$path');
+
+  Future<dynamic> _send(String method, String path, [Object? body]) async {
+    final req = http.Request(method, url(path));
+    if (body != null) {
+      req.headers['content-type'] = 'application/json';
+      req.body = jsonEncode(body);
+    }
+    final res = await http.Response.fromStream(await _client.send(req));
+    if (res.statusCode >= 400) throw _error(res.statusCode, res.body);
+    if (res.statusCode == 204 || res.body.isEmpty) return null;
+    return jsonDecode(utf8.decode(res.bodyBytes));
+  }
+
+  ApiException _error(int status, String body) {
+    try {
+      final msg = (jsonDecode(body) as Map)['message'];
+      return ApiException(status, msg is List ? msg.join(', ') : '$msg');
+    } catch (_) {
+      return ApiException(status, 'HTTP $status');
+    }
+  }
+
+  Future<Health> health() async => Health(await _send('GET', '/health') as Map<String, dynamic>);
+
+  // ---------- Documents ----------
+
+  Future<List<Document>> libraryDocuments() async => _docs(await _send('GET', '/documents?scope=library'));
+
+  Future<List<Document>> attachments(String conversationId) async =>
+      _docs(await _send('GET', '/conversations/$conversationId/attachments'));
+
+  Future<Document> document(String id) async =>
+      Document.fromJson(await _send('GET', '/documents/$id') as Map<String, dynamic>);
+
+  Future<List<Chunk>> chunks(String documentId) async =>
+      ((await _send('GET', '/documents/$documentId/chunks')) as List)
+          .map((c) => Chunk.fromJson(c as Map<String, dynamic>))
+          .toList();
+
+  Future<void> deleteDocument(String id) => _send('DELETE', '/documents/$id');
+
+  Future<Document> uploadToLibrary(UploadSource file) => _upload('/documents', file);
+
+  Future<Document> attach(String conversationId, UploadSource file) =>
+      _upload('/conversations/$conversationId/attachments', file);
+
+  Future<Document> _upload(String path, UploadSource file) async {
+    final req = http.MultipartRequest('POST', url(path));
+    final mime = file.mime ?? lookupMimeType(file.name) ?? 'application/octet-stream';
+    req.files.add(http.MultipartFile(
+      'file',
+      http.ByteStream(file.open()),
+      file.size,
+      filename: file.name,
+      contentType: MediaType.parse(mime),
+    ));
+    final res = await http.Response.fromStream(await _client.send(req));
+    if (res.statusCode >= 400) throw _error(res.statusCode, res.body);
+    return Document.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  /// Pipeline progress for one document until it is ready or failed.
+  Stream<SseEvent> documentEvents(String id) => _sse(http.Request('GET', url('/documents/$id/events')));
+
+  List<Document> _docs(dynamic json) =>
+      (json as List).map((d) => Document.fromJson(d as Map<String, dynamic>)).toList();
+
+  // ---------- Conversations ----------
+
+  Future<List<Conversation>> conversations() async => ((await _send('GET', '/conversations')) as List)
+      .map((c) => Conversation.fromJson(c as Map<String, dynamic>))
+      .toList();
+
+  Future<Conversation> createConversation() async =>
+      Conversation.fromJson(await _send('POST', '/conversations', {}) as Map<String, dynamic>);
+
+  Future<void> deleteConversation(String id) => _send('DELETE', '/conversations/$id');
+
+  Future<List<Message>> messages(String conversationId) async =>
+      ((await _send('GET', '/conversations/$conversationId/messages')) as List)
+          .map((m) => Message.fromJson(m as Map<String, dynamic>))
+          .toList();
+
+  /// Sends a message; yields `retrieval`, then `token`s, then `done` (or `error`).
+  Stream<SseEvent> sendMessage(String conversationId, String content) {
+    final req = http.Request('POST', url('/conversations/$conversationId/messages'))
+      ..headers['content-type'] = 'application/json'
+      ..body = jsonEncode({'content': content});
+    return _sse(req);
+  }
+
+  Stream<SseEvent> _sse(http.BaseRequest req) async* {
+    req.headers['accept'] = 'text/event-stream';
+    final res = await _client.send(req);
+    if (res.statusCode >= 400) {
+      throw _error(res.statusCode, await res.stream.bytesToString());
+    }
+    var event = 'message';
+    final data = StringBuffer();
+    await for (final line in res.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+      if (line.isEmpty) {
+        if (data.isNotEmpty) {
+          yield SseEvent(event, jsonDecode(data.toString()) as Map<String, dynamic>);
+        }
+        event = 'message';
+        data.clear();
+      } else if (line.startsWith('event:')) {
+        event = line.substring(6).trim();
+      } else if (line.startsWith('data:')) {
+        data.write(line.substring(5).trimLeft());
+      }
+    }
+  }
+}
