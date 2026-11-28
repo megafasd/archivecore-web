@@ -327,6 +327,7 @@ class Message {
     this.completionTokens = 0,
     this.estimatedPromptTokens,
     this.retrieval,
+    this.correction,
     this.streaming = false,
     this.error,
   });
@@ -344,6 +345,10 @@ class Message {
 
   /// Full retrieval details; only available for answers streamed in this session.
   final Retrieval? retrieval;
+
+  /// A proposed transcript fix or note from the user's message; only for
+  /// answers streamed in this session (nothing is saved until confirmed).
+  final Correction? correction;
   final bool streaming;
   final String? error;
 
@@ -371,6 +376,7 @@ class Message {
     int? completionTokens,
     int? estimatedPromptTokens,
     Retrieval? retrieval,
+    Correction? correction,
     bool? streaming,
     String? error,
   }) => Message(
@@ -383,9 +389,85 @@ class Message {
     completionTokens: completionTokens ?? this.completionTokens,
     estimatedPromptTokens: estimatedPromptTokens ?? this.estimatedPromptTokens,
     retrieval: retrieval ?? this.retrieval,
+    correction: correction ?? this.correction,
     streaming: streaming ?? this.streaming,
     error: error ?? this.error,
   );
+}
+
+/// One place in a chunk where the user's correction applies.
+class CorrectionEdit {
+  CorrectionEdit({
+    required this.chunkId,
+    required this.documentId,
+    required this.filename,
+    required this.modality,
+    required this.startMs,
+    required this.endMs,
+    required this.before,
+    required this.after,
+    required this.context,
+    required this.occurrences,
+  });
+
+  final String chunkId;
+  final String documentId;
+  final String filename;
+  final String modality;
+  final int startMs;
+  final int endMs;
+
+  /// Exact text to replace in the chunk, and its replacement.
+  final String before;
+  final String after;
+
+  /// The chunk text around the change.
+  final String context;
+
+  /// How many times [before] appears in the chunk (all are replaced).
+  final int occurrences;
+
+  factory CorrectionEdit.fromJson(Map<String, dynamic> j) => CorrectionEdit(
+    chunkId: j['chunkId'] as String,
+    documentId: j['documentId'] as String,
+    filename: j['filename'] as String,
+    modality: j['modality'] as String,
+    startMs: _int(j['startMs']),
+    endMs: _int(j['endMs']),
+    before: j['before'] as String,
+    after: j['after'] as String,
+    context: j['context'] as String? ?? '',
+    occurrences: _int(j['occurrences']),
+  );
+}
+
+/// Sent before the answer when the user's message corrects a transcript or
+/// states a fact about a file. Applied only when the user confirms.
+class Correction {
+  Correction({required this.wrong, required this.right, required this.edits, this.note});
+
+  final String wrong;
+  final String right;
+  final List<CorrectionEdit> edits;
+
+  /// A fact to add to a file's note.
+  final ({String documentId, String filename, String text})? note;
+
+  bool get isEmpty => edits.isEmpty && note == null;
+
+  factory Correction.fromJson(Map<String, dynamic> j) {
+    final n = j['note'] as Map<String, dynamic>?;
+    return Correction(
+      wrong: j['wrong'] as String? ?? '',
+      right: j['right'] as String? ?? '',
+      edits: ((j['edits'] as List?) ?? const [])
+          .map((e) => CorrectionEdit.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      note: n == null
+          ? null
+          : (documentId: n['documentId'] as String, filename: n['filename'] as String, text: n['text'] as String),
+    );
+  }
 }
 
 class Health {

@@ -8,6 +8,7 @@ import '../api/models.dart';
 import '../state/chat.dart';
 import '../state/documents.dart';
 import '../widgets/common.dart';
+import '../widgets/correction_card.dart';
 import '../widgets/source_viewer.dart';
 import '../widgets/upload_drop_zone.dart';
 import 'context_panel.dart';
@@ -340,6 +341,7 @@ class _MessageBubble extends ConsumerWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(message.error!, style: TextStyle(color: scheme.error)),
               ),
+            if (message.correction != null && !message.streaming) CorrectionCard(message.correction!),
             if (cited.isNotEmpty) ...[
               const SizedBox(height: 8),
               Wrap(

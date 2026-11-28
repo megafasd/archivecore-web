@@ -99,6 +99,9 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         switch (e.event) {
           case 'retrieval':
             answer = answer.copyWith(retrieval: Retrieval.fromJson(e.data));
+          case 'correction':
+            final c = Correction.fromJson(e.data);
+            if (!c.isEmpty) answer = answer.copyWith(correction: c);
           case 'token':
             buffer.write(e.data['text'] as String);
             answer = answer.copyWith(content: buffer.toString());
@@ -112,6 +115,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
               promptTokens: saved.promptTokens,
               completionTokens: saved.completionTokens,
               estimatedPromptTokens: (usage['estimatedPromptTokens'] as num?)?.toInt(),
+              correction: answer.correction,
               streaming: false,
             );
           case 'error':

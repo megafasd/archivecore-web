@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../state/documents.dart';
+import 'chunk_edit.dart';
 import 'common.dart';
 import 'media_player.dart';
 
@@ -46,10 +47,23 @@ class _SourceDialog extends ConsumerWidget {
                   IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
                 ],
               ),
-              Row(children: [
-                Text('similarity ', style: t.textTheme.labelMedium),
-                SimilarityBar(hit.similarity),
-                const Spacer(),
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('similarity ', style: t.textTheme.labelMedium),
+                  SimilarityBar(hit.similarity),
+                  const SizedBox(width: 12),
+                ]),
+                // Fallback when the chat did not catch a correction.
+                TextButton.icon(
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Correct this text'),
+                  onPressed: chunk == null ? null : () => editChunkText(context, ref, chunk),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.sticky_note_2_outlined, size: 18),
+                  label: const Text('Edit note'),
+                  onPressed: () => editNote(context, ref, hit.documentId),
+                ),
                 TextButton.icon(
                   icon: const Icon(Icons.manage_search, size: 18),
                   label: const Text('Open in chunk inspector'),

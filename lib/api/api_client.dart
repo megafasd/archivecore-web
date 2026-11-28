@@ -96,6 +96,12 @@ class ApiClient {
   Future<Chunk> updateChunk(String id, String content) async =>
       Chunk.fromJson(await _send('PATCH', '/chunks/$id', {'content': content}) as Map<String, dynamic>);
 
+  /// Applies a correction confirmed in chat: replaces [before] with [after] in
+  /// the chunk's current text. 409 when [before] is no longer there.
+  Future<Chunk> replaceInChunk(String id, String before, String after) async => Chunk.fromJson(
+    await _send('POST', '/chunks/$id/replace', {'before': before, 'after': after}) as Map<String, dynamic>,
+  );
+
   Future<Document> uploadToLibrary(UploadSource file) => _upload('/documents', file);
 
   Future<Document> attach(String conversationId, UploadSource file) =>

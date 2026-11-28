@@ -67,4 +67,40 @@ void main() {
     expect(Chunk.fromJson(chunk).edited, isFalse);
     expect(Chunk.fromJson({...chunk, 'edited': true}).edited, isTrue);
   });
+
+  test('Correction parses edits and note, and survives copyWith', () {
+    final c = Correction.fromJson({
+      'wrong': 'top of my mind',
+      'right': 'top of my lip',
+      'edits': [
+        {
+          'chunkId': 'c1',
+          'documentId': 'd1',
+          'filename': 'band.mp3',
+          'modality': 'audio',
+          'startMs': 29000,
+          'endMs': 59000,
+          'before': 'top of my mind',
+          'after': 'top of my lip',
+          'context': '…on the top of my mind…',
+          'occurrences': 1,
+        },
+      ],
+      'note': null,
+    });
+    expect(c.isEmpty, isFalse);
+    expect(c.edits.single.startMs, 29000);
+    expect(c.note, isNull);
+    final m = Message(id: 'a', role: 'assistant', content: '', correction: c);
+    expect(m.copyWith(content: 'x').correction, same(c));
+
+    final noteOnly = Correction.fromJson({
+      'wrong': '',
+      'right': '',
+      'edits': [],
+      'note': {'documentId': 'd1', 'filename': 'band.mp3', 'text': 'Artist: Ivo Brandt'},
+    });
+    expect(noteOnly.note?.text, 'Artist: Ivo Brandt');
+    expect(Correction.fromJson({'edits': [], 'note': null}).isEmpty, isTrue);
+  });
 }

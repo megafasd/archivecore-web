@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../state/documents.dart';
+import '../widgets/chunk_edit.dart';
 import '../widgets/common.dart';
 import '../widgets/media_player.dart';
 
@@ -72,7 +73,7 @@ class _ChunkInspectorScreenState extends ConsumerState<ChunkInspectorScreen> {
                   _ChunkCard(
                     chunk: c,
                     onSeek: _player == null ? null : () => _player!.seekTo(Duration(milliseconds: c.startMs)).then((_) => _player!.play()),
-                    onEdit: () => _editChunk(c),
+                    onEdit: () => editChunkText(context, ref, c),
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -83,51 +84,6 @@ class _ChunkInspectorScreenState extends ConsumerState<ChunkInspectorScreen> {
         ),
       ),
     );
-  }
-
-  /// Lets the user correct a chunk's text, e.g. a misheard lyric. The server re-embeds it.
-  Future<void> _editChunk(Chunk chunk) async {
-    final controller = TextEditingController(text: chunk.content);
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Correct chunk #${chunk.chunkIndex}'),
-        content: SizedBox(
-          width: 640,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Fix what the transcript got wrong. The text is embedded again, '
-                'and the chatbot treats it as corrected by you.',
-                style: Theme.of(c).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                minLines: 6,
-                maxLines: 16,
-                decoration: const InputDecoration(border: OutlineInputBorder()),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, controller.text), child: const Text('Save')),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (saved == null || saved.trim() == chunk.content.trim()) return;
-    try {
-      await ref.read(apiProvider).updateChunk(chunk.id, saved);
-      ref.invalidate(chunksProvider(widget.documentId));
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
   }
 }
 
