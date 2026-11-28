@@ -206,6 +206,7 @@ class RetrievalHit {
     required this.tokenCount,
     required this.hasFrame,
     required this.n,
+    this.focus = false,
     required this.reason,
   });
 
@@ -223,6 +224,9 @@ class RetrievalHit {
   final int tokenCount;
   final bool hasFrame;
   final int? n;
+
+  /// From a file the user sent or pointed at; it skipped the similarity cutoff.
+  final bool focus;
 
   /// used | below-threshold | over-budget
   final String reason;
@@ -244,6 +248,7 @@ class RetrievalHit {
     tokenCount: _int(j['tokenCount']),
     hasFrame: j['hasFrame'] as bool? ?? false,
     n: (j['n'] as num?)?.toInt(),
+    focus: j['focus'] as bool? ?? false,
     reason: j['reason'] as String,
   );
 

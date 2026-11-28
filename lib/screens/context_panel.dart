@@ -118,6 +118,7 @@ class _HitCard extends StatelessWidget {
     final t = Theme.of(context);
     final scheme = t.colorScheme;
     final (label, color) = switch (hit.reason) {
+      'used' when hit.focus => ('in prompt [${hit.n}] · from the file you sent', scheme.primary),
       'used' => ('in prompt [${hit.n}]', scheme.primary),
       'over-budget' => ('over token budget', scheme.tertiary),
       _ => ('below threshold', scheme.outline),
