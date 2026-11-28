@@ -194,7 +194,9 @@ class _MessageBubble extends ConsumerWidget {
     }
 
     final selected = ref.watch(chatProvider(conversationId).select((s) => s.value?.selected?.id)) == message.id;
-    final cited = message.citations.where((c) => c.cited).toList();
+    // Chunks the answer cites; if the model cited none, every chunk it was given.
+    final explicit = message.citations.where((c) => c.cited).toList();
+    final cited = explicit.isNotEmpty ? explicit : message.citations;
     // Make [n] markers tappable links that open the source.
     final markdown = message.content.replaceAllMapped(_citeRef, (m) => '[[${m[1]}]](cite:${m[1]})');
 
