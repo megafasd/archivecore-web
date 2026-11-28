@@ -13,6 +13,7 @@ const pipelineLabels = {
   'extracting': 'Extracting',
   'transcribing': 'Transcribing',
   'captioning': 'Captioning frames',
+  'analyzing': 'Analyzing tone',
   'embedding': 'Embedding',
   'ready': 'Ready',
   'failed': 'Failed',
