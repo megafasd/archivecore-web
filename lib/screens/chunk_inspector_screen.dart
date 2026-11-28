@@ -52,6 +52,8 @@ class _ChunkInspectorScreenState extends ConsumerState<ChunkInspectorScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 _Summary(doc: d, chunks: cs),
+                const SizedBox(height: 12),
+                _NoteField(doc: d),
                 if (d.modality != 'text') ...[
                   const SizedBox(height: 12),
                   MediaPlayer(
@@ -70,6 +72,7 @@ class _ChunkInspectorScreenState extends ConsumerState<ChunkInspectorScreen> {
                   _ChunkCard(
                     chunk: c,
                     onSeek: _player == null ? null : () => _player!.seekTo(Duration(milliseconds: c.startMs)).then((_) => _player!.play()),
+                    onEdit: () => _editChunk(c),
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -78,6 +81,110 @@ class _ChunkInspectorScreenState extends ConsumerState<ChunkInspectorScreen> {
             _ => const Center(child: CircularProgressIndicator()),
           },
         ),
+      ),
+    );
+  }
+
+  /// Lets the user correct a chunk's text, e.g. a misheard lyric. The server re-embeds it.
+  Future<void> _editChunk(Chunk chunk) async {
+    final controller = TextEditingController(text: chunk.content);
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Correct chunk #${chunk.chunkIndex}'),
+        content: SizedBox(
+          width: 640,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Fix what the transcript got wrong. The text is embedded again, '
+                'and the chatbot treats it as corrected by you.',
+                style: Theme.of(c).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                minLines: 6,
+                maxLines: 16,
+                decoration: const InputDecoration(border: OutlineInputBorder()),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, controller.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (saved == null || saved.trim() == chunk.content.trim()) return;
+    try {
+      await ref.read(apiProvider).updateChunk(chunk.id, saved);
+      ref.invalidate(chunksProvider(widget.documentId));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+}
+
+/// What the user knows about the file (artist, speaker, a correction). The chatbot treats it as authoritative.
+class _NoteField extends ConsumerStatefulWidget {
+  const _NoteField({required this.doc});
+  final Document doc;
+
+  @override
+  ConsumerState<_NoteField> createState() => _NoteFieldState();
+}
+
+class _NoteFieldState extends ConsumerState<_NoteField> {
+  late final _controller = TextEditingController(text: widget.doc.note);
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool get _changed => _controller.text.trim() != widget.doc.note.trim();
+
+  Future<void> _save() async {
+    if (!_changed || _saving) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(apiProvider).updateNote(widget.doc.id, _controller.text.trim());
+      ref.invalidate(documentProvider(widget.doc.id));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Note saved')));
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      maxLength: 500,
+      minLines: 1,
+      maxLines: 3,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => _save(),
+      decoration: InputDecoration(
+        labelText: 'Note about this file',
+        hintText: 'e.g. Artist: Ivo Brandt. Song: I\'m in the Band.',
+        helperText: 'The chatbot treats this as true for this file.',
+        border: const OutlineInputBorder(),
+        suffixIcon: _saving
+            ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
+            : IconButton(tooltip: 'Save note', icon: const Icon(Icons.check), onPressed: _changed ? _save : null),
       ),
     );
   }
@@ -123,9 +230,10 @@ class _Summary extends StatelessWidget {
 }
 
 class _ChunkCard extends StatelessWidget {
-  const _ChunkCard({required this.chunk, this.onSeek});
+  const _ChunkCard({required this.chunk, this.onSeek, this.onEdit});
   final Chunk chunk;
   final VoidCallback? onSeek;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -166,6 +274,19 @@ class _ChunkCard extends StatelessWidget {
                           onPressed: onSeek,
                         ),
                       EmbeddingBars(chunk.embeddingPreview, dim: chunk.embeddingDim),
+                      if (chunk.edited)
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: const Icon(Icons.edit_note, size: 16),
+                          label: const Text('edited'),
+                          backgroundColor: t.colorScheme.secondaryContainer,
+                        ),
+                      IconButton(
+                        tooltip: 'Correct this text',
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onEdit,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),

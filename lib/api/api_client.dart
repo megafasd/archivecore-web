@@ -88,6 +88,14 @@ class ApiClient {
 
   Future<void> deleteDocument(String id) => _send('DELETE', '/documents/$id');
 
+  /// Sets what the user knows about a file (artist, speaker, a correction); empty clears it.
+  Future<Document> updateNote(String id, String note) async =>
+      Document.fromJson(await _send('PATCH', '/documents/$id', {'note': note}) as Map<String, dynamic>);
+
+  /// Replaces a chunk's text with the user's correction; the server re-embeds it.
+  Future<Chunk> updateChunk(String id, String content) async =>
+      Chunk.fromJson(await _send('PATCH', '/chunks/$id', {'content': content}) as Map<String, dynamic>);
+
   Future<Document> uploadToLibrary(UploadSource file) => _upload('/documents', file);
 
   Future<Document> attach(String conversationId, UploadSource file) =>
@@ -130,11 +138,16 @@ class ApiClient {
           .map((m) => Message.fromJson(m as Map<String, dynamic>))
           .toList();
 
-  /// Sends a message; yields `retrieval`, then `token`s, then `done` (or `error`).
-  Stream<SseEvent> sendMessage(String conversationId, String content) {
+  /// Sends a message, with the ids of the chat attachments sent along with it;
+  /// yields `retrieval`, then `token`s, then `done` (or `error`).
+  Stream<SseEvent> sendMessage(
+    String conversationId,
+    String content, {
+    List<String> attachmentIds = const [],
+  }) {
     final req = http.Request('POST', url('/conversations/$conversationId/messages'))
       ..headers['content-type'] = 'application/json'
-      ..body = jsonEncode({'content': content});
+      ..body = jsonEncode({'content': content, 'attachmentIds': attachmentIds});
     return _sse(req);
   }
 

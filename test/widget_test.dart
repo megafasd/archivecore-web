@@ -35,5 +35,36 @@ void main() {
     expect(m.citations.single.cited, isTrue);
     expect(m.promptTokens, 550);
     expect(RetrievalHit.fromCitation(m.citations.single).used, isTrue);
+    expect(m.attachments, isEmpty);
+  });
+
+  test('Message parses the files sent with it', () {
+    final m = Message.fromJson({
+      'id': 'm2',
+      'role': 'user',
+      'content': 'what is this song about?',
+      'citations': [],
+      'attachments': [
+        {'documentId': 'd1', 'filename': 'band.mp3', 'modality': 'audio'},
+      ],
+    });
+    expect(m.attachments.single.filename, 'band.mp3');
+    expect(m.copyWith(content: 'x').attachments.single.documentId, 'd1');
+  });
+
+  test('Document note and Chunk edited default sensibly', () {
+    final base = {
+      'id': 'd1',
+      'filename': 'band.mp3',
+      'modality': 'audio',
+      'scope': 'library',
+      'status': 'ready',
+      'createdAt': '2026-11-28T00:00:00Z',
+    };
+    expect(Document.fromJson(base).note, '');
+    expect(Document.fromJson({...base, 'note': 'Artist: Ivo Brandt'}).note, 'Artist: Ivo Brandt');
+    final chunk = {'id': 'c1', 'documentId': 'd1', 'content': 'top of my lip'};
+    expect(Chunk.fromJson(chunk).edited, isFalse);
+    expect(Chunk.fromJson({...chunk, 'edited': true}).edited, isTrue);
   });
 }

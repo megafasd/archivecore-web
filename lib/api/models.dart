@@ -19,6 +19,7 @@ class Document {
     required this.sizeBytes,
     required this.chunkCount,
     required this.createdAt,
+    this.note = '',
     this.progress,
     this.progressMessage,
   });
@@ -34,6 +35,9 @@ class Document {
   final int sizeBytes;
   final int chunkCount;
   final DateTime createdAt;
+
+  /// What the user said about the file (artist, speaker, a correction); shown to the chat model.
+  final String note;
 
   /// Live progress within the current stage, from the ingestion SSE stream.
   final double? progress;
@@ -53,6 +57,7 @@ class Document {
     sizeBytes: _int(j['sizeBytes']),
     chunkCount: _int(j['chunkCount']),
     createdAt: DateTime.parse(j['createdAt'] as String),
+    note: j['note'] as String? ?? '',
   );
 
   Document withProgress({
@@ -72,6 +77,7 @@ class Document {
     sizeBytes: sizeBytes,
     chunkCount: chunkCount,
     createdAt: createdAt,
+    note: note,
     progress: progress,
     progressMessage: message,
   );
@@ -89,6 +95,7 @@ class Chunk {
     required this.frameUrl,
     required this.embeddingDim,
     required this.embeddingPreview,
+    this.edited = false,
   });
 
   final String id;
@@ -101,6 +108,9 @@ class Chunk {
   final String? frameUrl;
   final int embeddingDim;
   final List<double> embeddingPreview;
+
+  /// The user corrected this chunk's text.
+  final bool edited;
 
   bool get hasTimeline => startMs >= 0;
 
@@ -117,6 +127,7 @@ class Chunk {
     embeddingPreview: ((j['embeddingPreview'] as List?) ?? const [])
         .map(_double)
         .toList(),
+    edited: j['edited'] as bool? ?? false,
   );
 }
 
@@ -282,12 +293,31 @@ class Retrieval {
   );
 }
 
+/// A file sent with a user message.
+class MessageAttachment {
+  MessageAttachment({required this.documentId, required this.filename, required this.modality});
+
+  final String documentId;
+  final String filename;
+  final String modality;
+
+  factory MessageAttachment.fromJson(Map<String, dynamic> j) => MessageAttachment(
+    documentId: j['documentId'] as String,
+    filename: j['filename'] as String,
+    modality: j['modality'] as String,
+  );
+
+  factory MessageAttachment.of(Document d) =>
+      MessageAttachment(documentId: d.id, filename: d.filename, modality: d.modality);
+}
+
 class Message {
   Message({
     required this.id,
     required this.role,
     required this.content,
     this.citations = const [],
+    this.attachments = const [],
     this.promptTokens = 0,
     this.completionTokens = 0,
     this.estimatedPromptTokens,
@@ -300,6 +330,9 @@ class Message {
   final String role; // user | assistant
   final String content;
   final List<Citation> citations;
+
+  /// Files sent with this (user) message.
+  final List<MessageAttachment> attachments;
   final int promptTokens;
   final int completionTokens;
   final int? estimatedPromptTokens;
@@ -317,6 +350,9 @@ class Message {
     content: j['content'] as String,
     citations: ((j['citations'] as List?) ?? const [])
         .map((c) => Citation.fromJson(c as Map<String, dynamic>))
+        .toList(),
+    attachments: ((j['attachments'] as List?) ?? const [])
+        .map((a) => MessageAttachment.fromJson(a as Map<String, dynamic>))
         .toList(),
     promptTokens: _int(j['promptTokens']),
     completionTokens: _int(j['completionTokens']),
@@ -337,6 +373,7 @@ class Message {
     role: role,
     content: content ?? this.content,
     citations: citations ?? this.citations,
+    attachments: attachments,
     promptTokens: promptTokens ?? this.promptTokens,
     completionTokens: completionTokens ?? this.completionTokens,
     estimatedPromptTokens: estimatedPromptTokens ?? this.estimatedPromptTokens,

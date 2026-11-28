@@ -4,8 +4,8 @@ Flutter web client of the RAG chatbot. It talks only to the Business Layer (HTTP
 
 ## Screens
 
-- **Chat** (`/chat`, `/chat/:id`): conversation list, streaming answers with tappable `[n]` citations and source chips, per-chat attachments, and a **retrieved context** panel (search query, every candidate chunk with similarity, ranks and fused score, why it was or was not used, and real vs. estimated token counts).
-- **Knowledge base** (`/library`): drag-and-drop upload with live pipeline status, and a **chunk inspector** per file (`/library/:id`) with chunk text, approximate tokens, time ranges, keyframes, embedding preview, and a player that seeks to a chunk.
+- **Chat** (`/chat`, `/chat/:id`): conversation list, streaming answers with tappable `[n]` citations and source chips, per-chat attachments (shown on the message they were sent with; "N files" lists them all), and a **retrieved context** panel (search query, every candidate chunk with similarity, ranks and fused score, why it was or was not used, and real vs. estimated token counts).
+- **Knowledge base** (`/library`): drag-and-drop upload with live pipeline status, and a **chunk inspector** per file (`/library/:id`) with chunk text, approximate tokens, time ranges, keyframes, embedding preview, a player that seeks to a chunk, a note about the file, and a button to correct a chunk's text (for misheard transcripts).
 
 ## Notes
 

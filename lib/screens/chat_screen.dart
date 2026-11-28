@@ -119,6 +119,7 @@ class _ChatPane extends ConsumerWidget {
 
     return Column(
       children: [
+        if (id != null) _ChatFilesBar(conversationId: id),
         Expanded(
           child: switch (chat) {
             null || AsyncValue(value: ChatState(messages: [])) => const EmptyState(
@@ -135,6 +136,84 @@ class _ChatPane extends ConsumerWidget {
         ),
         _Composer(conversationId: id, sending: chat?.value?.sending ?? false),
       ],
+    );
+  }
+}
+
+/// "N files" at the top of a chat: every file attached to it, to open or delete.
+class _ChatFilesBar extends ConsumerWidget {
+  const _ChatFilesBar({required this.conversationId});
+  final String conversationId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final files = ref.watch(attachmentsProvider(conversationId)).value ?? const <Document>[];
+    if (files.isEmpty) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: TextButton.icon(
+          icon: const Icon(Icons.attach_file, size: 18),
+          label: Text('${files.length} file${files.length == 1 ? '' : 's'}'),
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => _ChatFilesDialog(conversationId: conversationId),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatFilesDialog extends ConsumerWidget {
+  const _ChatFilesDialog({required this.conversationId});
+  final String conversationId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context);
+    final files = ref.watch(attachmentsProvider(conversationId)).value ?? const <Document>[];
+    return AlertDialog(
+      title: const Text('Files in this chat'),
+      content: SizedBox(
+        width: 460,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Only searchable in this chat.',
+              style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.outline),
+            ),
+            const SizedBox(height: 8),
+            if (files.isEmpty) const Text('No files left.'),
+            for (final d in files)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(modalityIcon(d.modality)),
+                title: Text(d.filename, overflow: TextOverflow.ellipsis),
+                subtitle: Text(d.isDone ? (d.status == 'failed' ? d.error : '${d.chunkCount} chunks') : pipelineLabels[d.status] ?? d.status),
+                onTap: () {
+                  Navigator.pop(context);
+                  context.go('/library/${d.id}');
+                },
+                trailing: IconButton(
+                  tooltip: 'Delete',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    try {
+                      await ref.read(attachmentsProvider(conversationId).notifier).delete(d.id);
+                    } catch (e) {
+                      if (context.mounted) showError(context, e);
+                    }
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
     );
   }
 }
@@ -181,6 +260,10 @@ class _MessageBubble extends ConsumerWidget {
     final scheme = t.colorScheme;
 
     if (message.isUser) {
+      // Files still in the chat; a sent file deleted since then is shown greyed out.
+      final present = {
+        for (final d in ref.watch(attachmentsProvider(conversationId)).value ?? const <Document>[]) d.id,
+      };
       return Align(
         alignment: Alignment.centerRight,
         child: Container(
@@ -188,7 +271,30 @@ class _MessageBubble extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           constraints: const BoxConstraints(maxWidth: 600),
           decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(16)),
-          child: SelectableText(message.content, style: TextStyle(color: scheme.onPrimaryContainer)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (message.attachments.isNotEmpty) ...[
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    for (final a in message.attachments)
+                      ActionChip(
+                        avatar: Icon(modalityIcon(a.modality), size: 16),
+                        label: Text(a.filename, overflow: TextOverflow.ellipsis),
+                        tooltip: present.contains(a.documentId) ? 'Open in chunk inspector' : 'This file was deleted',
+                        onPressed: present.contains(a.documentId) ? () => context.go('/library/${a.documentId}') : null,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+              SelectableText(message.content, style: TextStyle(color: scheme.onPrimaryContainer)),
+            ],
+          ),
         ),
       );
     }
@@ -301,7 +407,9 @@ class _ComposerState extends ConsumerState<_Composer> {
     _text.clear();
     try {
       final id = await _ensureConversation();
-      await ref.read(chatProvider(id).notifier).send(text);
+      // Files attached since the last message go out with this one.
+      final pending = ref.read(pendingAttachmentsProvider(id));
+      await ref.read(chatProvider(id).notifier).send(text, attachments: pending);
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -323,7 +431,8 @@ class _ComposerState extends ConsumerState<_Composer> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final id = widget.conversationId;
-    final attachments = id == null ? const <Document>[] : ref.watch(attachmentsProvider(id)).value ?? const [];
+    // Only files not yet sent with a message; sent ones show on their message.
+    final attachments = id == null ? const <Document>[] : ref.watch(pendingAttachmentsProvider(id));
 
     return Center(
       child: ConstrainedBox(

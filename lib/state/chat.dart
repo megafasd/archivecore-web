@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
 import '../api/models.dart';
+import 'documents.dart';
 
 class ConversationsNotifier extends AsyncNotifier<List<Conversation>> {
   @override
@@ -65,12 +66,18 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
   }
 
   /// Sends a message and streams the answer into the message list.
-  Future<void> send(String text) async {
+  /// Sends a message, with the chat attachments not yet sent on any message.
+  Future<void> send(String text, {List<Document> attachments = const []}) async {
     final s = state.value ?? const ChatState();
     if (s.sending) return;
     final isFirst = s.messages.isEmpty;
     final now = DateTime.now().microsecondsSinceEpoch;
-    final user = Message(id: 'local-user-$now', role: 'user', content: text);
+    final user = Message(
+      id: 'local-user-$now',
+      role: 'user',
+      content: text,
+      attachments: attachments.map(MessageAttachment.of).toList(),
+    );
     var answer = Message(id: 'local-answer-$now', role: 'assistant', content: '', streaming: true);
     var messages = [...s.messages, user, answer];
 
@@ -83,7 +90,12 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     emit();
     final buffer = StringBuffer();
     try {
-      await for (final e in ref.read(apiProvider).sendMessage(conversationId, text)) {
+      final stream = ref.read(apiProvider).sendMessage(
+        conversationId,
+        text,
+        attachmentIds: [for (final d in attachments) d.id],
+      );
+      await for (final e in stream) {
         switch (e.event) {
           case 'retrieval':
             answer = answer.copyWith(retrieval: Retrieval.fromJson(e.data));
@@ -120,3 +132,13 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
 
 final chatProvider =
     AsyncNotifierProvider.family<ChatNotifier, ChatState, String>(ChatNotifier.new);
+
+/// Attachments of a chat that no message has been sent with yet: they show
+/// above the input box and go out with the next message. Derived from the
+/// server's data, so the split survives a reload.
+final pendingAttachmentsProvider = Provider.autoDispose.family<List<Document>, String>((ref, conversationId) {
+  final attachments = ref.watch(attachmentsProvider(conversationId)).value ?? const <Document>[];
+  final messages = ref.watch(chatProvider(conversationId)).value?.messages ?? const <Message>[];
+  final sent = {for (final m in messages) for (final a in m.attachments) a.documentId};
+  return [for (final d in attachments) if (!sent.contains(d.id)) d];
+});
