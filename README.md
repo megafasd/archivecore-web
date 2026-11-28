@@ -1,17 +1,24 @@
-# rag_chat
+# frontend
 
-A new Flutter project.
+Flutter web client of the RAG chatbot. It talks only to the Business Layer (HTTP and server-sent events).
 
-## Getting Started
+## Screens
 
-This project is a starting point for a Flutter application.
+- **Chat** (`/chat`, `/chat/:id`): conversation list, streaming answers with tappable `[n]` citations and source chips, per-chat attachments, and a **retrieved context** panel (search query, every candidate chunk with similarity, ranks and fused score, why it was or was not used, and real vs. estimated token counts).
+- **Knowledge base** (`/library`): drag-and-drop upload with live pipeline status, and a **chunk inspector** per file (`/library/:id`) with chunk text, approximate tokens, time ranges, keyframes, embedding preview, and a player that seeks to a chunk.
 
-A few resources to get you started if this is your first Flutter project:
+## Notes
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- Streaming uses `fetch_client`. The default browser HTTP client buffers the whole response, which would hold back server-sent events until the answer finished.
+- State is Riverpod (`lib/state`); routing is go_router (`lib/app.dart`); API types are in `lib/api/models.dart`.
+- The Business Layer URL is fixed at build time: `--dart-define=API_BASE=http://localhost:3000`.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Run
+
+```
+flutter pub get
+flutter run -d chrome --dart-define=API_BASE=http://localhost:3000
+flutter test
+```
+
+In Docker (see `../infra`), the image builds the web app and serves it with nginx on port 8080.
