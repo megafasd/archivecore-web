@@ -52,8 +52,11 @@ class ContextPanel extends ConsumerWidget {
     final t = Theme.of(context);
     final r = m.retrieval;
     final hits = r?.hits ?? m.citations.map(RetrievalHit.fromCitation).toList();
+    if (r != null && r.route != 'content') return [_RouteLine(r), const SizedBox(height: 12), ..._noSearch(context, r)];
     return [
       if (r != null) ...[
+        _RouteLine(r),
+        const SizedBox(height: 12),
         Text('SEARCH QUERY', style: hudLabel(size: 10, color: t.colorScheme.outline)),
         const SizedBox(height: 4),
         SelectableText(r.query, style: t.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
@@ -75,6 +78,91 @@ class ContextPanel extends ConsumerWidget {
         ),
       for (final h in hits) _HitCard(hit: h, threshold: r?.threshold),
     ];
+  }
+
+  /// Inventory and general routes: what was used instead of a similarity search.
+  List<Widget> _noSearch(BuildContext context, Retrieval r) {
+    final scheme = Theme.of(context).colorScheme;
+    if (r.route == 'general') {
+      return [
+        Text(
+          'The router judged this message unrelated to the shared material, so nothing was retrieved.',
+          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+        ),
+      ];
+    }
+    return [
+      Text(
+        'The router judged this a question about what has been shared, so the item list came from a '
+        'database lookup instead of a similarity search.',
+        style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+      ),
+      const SizedBox(height: 12),
+      if (r.items.isEmpty) Text('NO ITEMS SHARED YET', style: hudLabel(size: 10, color: scheme.outline)),
+      for (final i in r.items)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Icon(modalityIcon(i.modality), size: 16, color: VisionHud.of(context).accentText),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  i.filename,
+                  overflow: TextOverflow.ellipsis,
+                  style: hudLabel(size: 12, color: scheme.onSurface, spacing: 0),
+                ),
+              ),
+              Text(
+                [
+                  i.modality.toUpperCase(),
+                  if (i.durationMs > 0) formatMs(i.durationMs),
+                  if (i.scope == 'conversation') 'THIS CHAT',
+                ].join(' · '),
+                style: hudLabel(size: 10, color: scheme.outline),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+}
+
+/// "ROUTE: INVENTORY · STRUCTURED LOOKUP · 3 ITEMS": which retriever answered.
+class _RouteLine extends StatelessWidget {
+  const _RouteLine(this.r);
+  final Retrieval r;
+
+  @override
+  Widget build(BuildContext context) {
+    final hud = VisionHud.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final detail = switch (r.route) {
+      'inventory' => 'STRUCTURED LOOKUP · ${r.items.length} ITEM${r.items.length == 1 ? '' : 'S'}',
+      'general' => 'NO RETRIEVAL',
+      _ => 'HYBRID SEARCH',
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: hud.accentText.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(Radii.xs),
+        border: Border.all(color: hud.accentText.withValues(alpha: 0.3)),
+      ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: 'ROUTE: ', style: TextStyle(color: scheme.onSurfaceVariant)),
+            TextSpan(
+              text: r.route.toUpperCase(),
+              style: TextStyle(color: hud.accentText, fontWeight: FontWeight.w700),
+            ),
+            TextSpan(text: ' · $detail', style: TextStyle(color: scheme.onSurfaceVariant)),
+          ],
+        ),
+        style: hudLabel(size: 11, spacing: 0.8),
+      ),
+    );
   }
 }
 

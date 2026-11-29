@@ -46,7 +46,10 @@ class ChatScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (sessionsInline) ...[
-                SizedBox(width: Widths.sessions, child: SessionsPanel(selectedId: conversationId)),
+                SizedBox(
+                  width: Widths.sessions,
+                  child: SessionsPanel(selectedId: conversationId),
+                ),
                 const SizedBox(width: Gap.xl),
               ],
               Expanded(child: _ChatFrame(conversationId: conversationId)),
@@ -134,7 +137,12 @@ class SessionsPanel extends ConsumerWidget {
 }
 
 class _SessionTile extends StatefulWidget {
-  const _SessionTile({required this.conversation, required this.selected, required this.onOpen, required this.onDelete});
+  const _SessionTile({
+    required this.conversation,
+    required this.selected,
+    required this.onOpen,
+    required this.onDelete,
+  });
   final Conversation conversation;
   final bool selected;
   final VoidCallback onOpen;
@@ -376,10 +384,7 @@ class _ChatFilesDialog extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Only searchable in this chat.',
-              style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.outline),
-            ),
+            Text('Only searchable in this chat.', style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.outline)),
             const SizedBox(height: Gap.sm),
             if (files.isEmpty) const Text('No files left.'),
             for (final d in files)
@@ -388,7 +393,9 @@ class _ChatFilesDialog extends ConsumerWidget {
                 leading: Icon(modalityIcon(d.modality)),
                 title: Text(d.filename, overflow: TextOverflow.ellipsis),
                 subtitle: Text(
-                  d.isDone ? (d.status == 'failed' ? d.error : '${d.chunkCount} chunks') : pipelineLabels[d.status] ?? d.status,
+                  d.isDone
+                      ? (d.status == 'failed' ? d.error : '${d.chunkCount} chunks')
+                      : pipelineLabels[d.status] ?? d.status,
                 ),
                 onTap: () {
                   Navigator.pop(context);
@@ -500,7 +507,10 @@ class MessageBubble extends ConsumerWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(_clock(message.createdAt), style: meta.copyWith(color: scheme.onSurfaceVariant.withValues(alpha: 0.7))),
+                  Text(
+                    _clock(message.createdAt),
+                    style: meta.copyWith(color: scheme.onSurfaceVariant.withValues(alpha: 0.7)),
+                  ),
                   Text('  •  ', style: meta.copyWith(color: scheme.onSurfaceVariant.withValues(alpha: 0.5))),
                   Text('YOU', style: meta.copyWith(fontWeight: FontWeight.w600, letterSpacing: 1.4)),
                 ],
@@ -531,8 +541,12 @@ class MessageBubble extends ConsumerWidget {
                             ActionChip(
                               avatar: Icon(modalityIcon(a.modality), size: 16),
                               label: Text(a.filename, overflow: TextOverflow.ellipsis),
-                              tooltip: present.contains(a.documentId) ? 'Open in chunk inspector' : 'This file was deleted',
-                              onPressed: present.contains(a.documentId) ? () => context.go('/library/${a.documentId}') : null,
+                              tooltip: present.contains(a.documentId)
+                                  ? 'Open in chunk inspector'
+                                  : 'This file was deleted',
+                              onPressed: present.contains(a.documentId)
+                                  ? () => context.go('/library/${a.documentId}')
+                                  : null,
                             ),
                         ],
                       ),
@@ -571,7 +585,8 @@ class MessageBubble extends ConsumerWidget {
           child: Text(message.error!, style: TextStyle(color: scheme.error)),
         ),
       if (message.correction != null && !message.streaming) CorrectionCard(message.correction!),
-      if (interactive) ...(dev ? _developerFooter(context) : (message.streaming ? const <Widget>[] : _references(context))),
+      if (interactive)
+        ...(dev ? _developerFooter(context) : (message.streaming ? const <Widget>[] : _references(context))),
     ];
 
     final selected = dev && conversationId != null
@@ -643,10 +658,17 @@ class MessageBubble extends ConsumerWidget {
                 const SizedBox(width: 6),
                 Text(
                   personality.displayName.toUpperCase(),
-                  style: meta.copyWith(fontWeight: FontWeight.w600, letterSpacing: 1.4, color: personality.nameColor(context)),
+                  style: meta.copyWith(
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.4,
+                    color: personality.nameColor(context),
+                  ),
                 ),
                 Text('  •  ', style: meta.copyWith(color: scheme.onSurfaceVariant.withValues(alpha: 0.5))),
-                Text(_clock(message.createdAt), style: meta.copyWith(color: scheme.onSurfaceVariant.withValues(alpha: 0.7))),
+                Text(
+                  _clock(message.createdAt),
+                  style: meta.copyWith(color: scheme.onSurfaceVariant.withValues(alpha: 0.7)),
+                ),
               ],
             ),
             const SizedBox(height: 6),
@@ -693,7 +715,12 @@ class MessageBubble extends ConsumerWidget {
         if (cited.isNotEmpty) const SizedBox(height: Gap.sm),
         Text(
           '${message.promptTokens} PROMPT + ${message.completionTokens} COMPLETION TOKENS'
-          '${message.citations.isEmpty ? ' · ANSWERED WITHOUT YOUR FILES' : ' · ${message.citations.length} CHUNK(S) IN CONTEXT'}',
+          ' · ${switch (message.retrieval?.route) {
+            'inventory' => 'ANSWERED FROM THE ITEM LIST',
+            'general' => 'NO RETRIEVAL',
+            _ when message.citations.isEmpty => 'ANSWERED WITHOUT YOUR FILES',
+            _ => '${message.citations.length} CHUNK(S) IN CONTEXT',
+          }}',
           style: hudLabel(size: 10, color: scheme.outline),
         ),
       ],
@@ -866,20 +893,16 @@ class _ComposerState extends ConsumerState<_Composer> {
   final _text = TextEditingController();
   final _focus = FocusNode();
 
-  /// A message sent while an attached file was still processing. It goes out
-  /// once every pending attachment is done; until then the file has no chunks,
-  /// and the answer could not use it.
-  String? _queued;
-
   @override
   void didUpdateWidget(_Composer old) {
     super.didUpdateWidget(old);
     // The chat page is reused across conversations. Switching from one existing
     // chat to another starts with an empty draft; a new chat getting its id
     // (null -> id, on the first message or attachment) keeps everything.
+    // A queued message belongs to its chat's state (ChatNotifier), not to this
+    // widget, so it is kept and still sent while another chat is open.
     if (old.conversationId != null && old.conversationId != widget.conversationId) {
       _text.clear();
-      _queued = null;
     }
   }
 
@@ -906,45 +929,29 @@ class _ComposerState extends ConsumerState<_Composer> {
     return c.id;
   }
 
+  bool _queuedIn(String? id) => id != null && ref.read(chatProvider(id)).value?.queued != null;
+
   Future<void> _send([String? override]) async {
     final text = (override ?? _text.text).trim();
-    if (text.isEmpty || widget.sending || _queued != null) return;
+    if (text.isEmpty || widget.sending || _queuedIn(widget.conversationId)) return;
     if (override == null) _text.clear();
     final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final id = await _ensureConversation();
-      // Files attached since the last message go out with this one; wait for them first.
-      if (ref.read(pendingAttachmentsProvider(id)).any((d) => !d.isDone)) {
-        setState(() => _queued = text);
-        return;
-      }
-      await _dispatch(id, text);
+      // Files attached since the last message go out with this one; the chat waits
+      // for them to finish processing (and keeps waiting if the user switches chats).
+      await container.read(chatProvider(id).notifier).sendWhenReady(text);
     } catch (e) {
       _report(messenger, e);
     }
     if (mounted) _focus.requestFocus();
   }
 
-  Future<void> _dispatch(String id, String text) async {
-    final pending = ref.read(pendingAttachmentsProvider(id));
-    await ref.read(chatProvider(id).notifier).send(text, attachments: pending);
-  }
-
-  /// Sends the queued message once its attachments are done (ready or failed).
-  void _flushQueued(String id) {
-    final text = _queued;
-    if (text == null) return;
-    setState(() => _queued = null);
-    _dispatch(id, text).catchError((Object e) {
-      if (mounted) showError(context, e);
-    });
-  }
-
   /// Takes a queued message back into the input box.
-  void _cancelQueued() {
-    final text = _queued;
+  void _cancelQueued(String id) {
+    final text = ref.read(chatProvider(id).notifier).cancelQueued();
     if (text == null) return;
-    setState(() => _queued = null);
     _text.text = text;
     _focus.requestFocus();
   }
@@ -974,19 +981,21 @@ class _ComposerState extends ConsumerState<_Composer> {
     final small = MediaQuery.sizeOf(context).width < Breakpoints.small;
     // Only files not yet sent with a message; sent ones show on their message.
     final attachments = id == null ? const <Document>[] : ref.watch(pendingAttachmentsProvider(id));
-    if (id != null) {
-      ref.listen(pendingAttachmentsProvider(id), (_, next) {
-        if (_queued != null && next.every((d) => d.isDone)) _flushQueued(id);
-      });
-    }
+    final chat = id == null ? null : ref.watch(chatProvider(id)).value;
+    final queued = chat?.queued;
     // Quick prompts and memory fragments arrive here.
     ref.listen(promptOutboxProvider, (_, next) {
       if (next == null) return;
       final text = ref.read(promptOutboxProvider.notifier).take();
       if (text != null) _send(text);
     });
-    final waitingFor = [for (final d in attachments) if (!d.isDone) d.filename];
-    final busy = widget.sending || _queued != null;
+    final waitingFor = queued != null
+        ? chat!.queuedFor
+        : [
+            for (final d in attachments)
+              if (!d.isDone) d.filename,
+          ];
+    final busy = widget.sending || queued != null;
 
     return Container(
       padding: EdgeInsets.all(small ? Gap.md : Gap.lg),
@@ -1021,7 +1030,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                 ],
               ),
             ),
-          if (_queued != null)
+          if (queued != null)
             Padding(
               padding: const EdgeInsets.only(bottom: Gap.sm),
               child: Row(
@@ -1031,13 +1040,13 @@ class _ComposerState extends ConsumerState<_Composer> {
                   Expanded(
                     child: Text(
                       'Will send when ${waitingFor.join(', ')} ${waitingFor.length > 1 ? 'are' : 'is'} ready: '
-                      '"$_queued"',
+                      '"$queued"',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: t.textTheme.bodySmall,
                     ),
                   ),
-                  TextButton(onPressed: _cancelQueued, child: const Text('CANCEL')),
+                  TextButton(onPressed: () => _cancelQueued(id!), child: const Text('CANCEL')),
                 ],
               ),
             ),
@@ -1073,12 +1082,7 @@ class _ComposerState extends ConsumerState<_Composer> {
                 ),
               ),
               const SizedBox(width: 10),
-              _TransmitButton(
-                compact: small,
-                busy: busy,
-                waitingFor: waitingFor,
-                onPressed: busy ? null : _send,
-              ),
+              _TransmitButton(compact: small, busy: busy, waitingFor: waitingFor, onPressed: busy ? null : _send),
             ],
           ),
         ],

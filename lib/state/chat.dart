@@ -32,7 +32,13 @@ final conversationsProvider =
     AsyncNotifierProvider<ConversationsNotifier, List<Conversation>>(ConversationsNotifier.new);
 
 class ChatState {
-  const ChatState({this.messages = const [], this.sending = false, this.selectedId});
+  const ChatState({
+    this.messages = const [],
+    this.sending = false,
+    this.selectedId,
+    this.queued,
+    this.queuedFor = const [],
+  });
 
   final List<Message> messages;
   final bool sending;
@@ -40,16 +46,33 @@ class ChatState {
   /// The assistant message whose retrieval is shown in the context panel.
   final String? selectedId;
 
+  /// A message waiting for its attachments to finish processing; sent then,
+  /// whichever chat is open.
+  final String? queued;
+
+  /// Filenames [queued] is still waiting for.
+  final List<String> queuedFor;
+
   Message? get selected {
     final assistants = messages.where((m) => !m.isUser);
     if (assistants.isEmpty) return null;
     return assistants.firstWhere((m) => m.id == selectedId, orElse: () => assistants.last);
   }
 
-  ChatState copyWith({List<Message>? messages, bool? sending, String? selectedId}) => ChatState(
+  static const _keep = Object();
+
+  ChatState copyWith({
+    List<Message>? messages,
+    bool? sending,
+    String? selectedId,
+    Object? queued = _keep,
+    List<String>? queuedFor,
+  }) => ChatState(
     messages: messages ?? this.messages,
     sending: sending ?? this.sending,
     selectedId: selectedId ?? this.selectedId,
+    queued: identical(queued, _keep) ? this.queued : queued as String?,
+    queuedFor: queuedFor ?? this.queuedFor,
   );
 }
 
@@ -57,19 +80,85 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
   ChatNotifier(this.conversationId);
   final String conversationId;
 
+  /// Attachments the queued message waits for, and the subscription that
+  /// follows their processing. Held by this notifier, so it outlives the screen.
+  List<String> _queuedIds = const [];
+  ProviderSubscription<AsyncValue<List<Document>>>? _queueSub;
+
   @override
-  Future<ChatState> build() async =>
-      ChatState(messages: await ref.read(apiProvider).messages(conversationId));
+  Future<ChatState> build() async {
+    ref.onDispose(() => _queueSub?.close());
+    return ChatState(messages: await ref.read(apiProvider).messages(conversationId));
+  }
+
+  ChatState get _current => state.value ?? const ChatState();
+
+  void _set(ChatState s) {
+    if (ref.mounted) state = AsyncData(s);
+  }
 
   void select(String messageId) {
     final s = state.value;
     if (s != null) state = AsyncData(s.copyWith(selectedId: messageId));
   }
 
-  /// Sends a message and streams the answer into the message list.
-  /// Sends a message, with the chat attachments not yet sent on any message.
+  /// Sends now, or, while an attachment sent with it is still processing, queues
+  /// the message and sends it when processing ends (ready or failed). The queue
+  /// lives here, not in the composer, so switching chats does not lose it and the
+  /// file keeps being followed while another chat is open.
+  Future<void> sendWhenReady(String text) async {
+    final s = _current;
+    if (s.sending || s.queued != null) return;
+    // Not pendingAttachmentsProvider: it watches this provider (a cycle).
+    final pending = pendingOf(ref.read(attachmentsProvider(conversationId)).value ?? const [], s.messages);
+    if (pending.every((d) => d.isDone)) return send(text, attachments: pending);
+
+    _queuedIds = [for (final d in pending) d.id];
+    _set(s.copyWith(queued: text, queuedFor: [for (final d in pending) if (!d.isDone) d.filename]));
+    _queueSub?.close();
+    // Listening (not reading) keeps the chat's autoDispose attachment list alive,
+    // so its processing events keep arriving while the chat is off screen.
+    _queueSub = ref.listen(attachmentsProvider(conversationId), (_, next) {
+      final docs = next.value;
+      if (docs != null) _checkQueue(docs);
+    });
+  }
+
+  void _checkQueue(List<Document> docs) {
+    final text = _current.queued;
+    if (text == null) return;
+    // A queued attachment deleted meanwhile no longer holds the message back.
+    final mine = [
+      for (final id in _queuedIds)
+        ?docs.where((d) => d.id == id).firstOrNull,
+    ];
+    final waiting = [for (final d in mine) if (!d.isDone) d.filename];
+    if (waiting.isNotEmpty) {
+      _set(_current.copyWith(queuedFor: waiting));
+      return;
+    }
+    _clearQueue();
+    unawaited(send(text, attachments: mine));
+  }
+
+  void _clearQueue() {
+    _queueSub?.close();
+    _queueSub = null;
+    _queuedIds = const [];
+    _set(_current.copyWith(queued: null, queuedFor: const []));
+  }
+
+  /// Takes the queued message back (to put it in the input box).
+  String? cancelQueued() {
+    final text = _current.queued;
+    _clearQueue();
+    return text;
+  }
+
+  /// Sends a message, with the chat attachments not yet sent on any message,
+  /// and streams the answer into the state.
   Future<void> send(String text, {List<Document> attachments = const []}) async {
-    final s = state.value ?? const ChatState();
+    final s = _current;
     if (s.sending) return;
     final isFirst = s.messages.isEmpty;
     // The answer keeps this personality even if the user switches mid-stream.
@@ -95,7 +184,13 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     void emit() {
       if (!ref.mounted) return;
       messages = [...messages.take(messages.length - 1), answer];
-      state = AsyncData(ChatState(messages: messages, sending: answer.streaming, selectedId: answer.id));
+      state = AsyncData(
+        _current.copyWith(
+          messages: messages,
+          sending: answer.streaming,
+          selectedId: answer.id,
+        ),
+      );
     }
 
     emit();
@@ -159,9 +254,14 @@ final chatProvider =
 final pendingAttachmentsProvider = Provider.autoDispose.family<List<Document>, String>((ref, conversationId) {
   final attachments = ref.watch(attachmentsProvider(conversationId)).value ?? const <Document>[];
   final messages = ref.watch(chatProvider(conversationId)).value?.messages ?? const <Message>[];
+  return pendingOf(attachments, messages);
+});
+
+/// Attachments no message has been sent with yet.
+List<Document> pendingOf(List<Document> attachments, List<Message> messages) {
   final sent = {for (final m in messages) for (final a in m.attachments) a.documentId};
   return [for (final d in attachments) if (!sent.contains(d.id)) d];
-});
+}
 
 /// Whether any answer is streaming right now (drives the header, the
 /// waveform and the chat status badge).

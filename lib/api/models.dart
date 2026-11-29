@@ -272,8 +272,29 @@ class RetrievalHit {
   );
 }
 
+/// One item from the inventory route's structured lookup.
+class InventoryEntry {
+  InventoryEntry({required this.filename, required this.modality, required this.durationMs, required this.scope});
+
+  final String filename;
+  final String modality;
+  final int durationMs;
+
+  /// library | conversation
+  final String scope;
+
+  factory InventoryEntry.fromJson(Map<String, dynamic> j) => InventoryEntry(
+    filename: j['filename'] as String,
+    modality: j['modality'] as String? ?? 'text',
+    durationMs: _int(j['durationMs']),
+    scope: j['scope'] as String? ?? 'library',
+  );
+}
+
 class Retrieval {
   Retrieval({
+    this.route = 'content',
+    this.items = const [],
     required this.query,
     required this.threshold,
     required this.hits,
@@ -281,6 +302,12 @@ class Retrieval {
     required this.historyTurns,
   });
 
+  /// Which retriever answered: content (hybrid search), inventory (structured
+  /// lookup of what was shared) or general (no retrieval).
+  final String route;
+
+  /// Inventory route: the items the lookup returned.
+  final List<InventoryEntry> items;
   final String query;
   final double threshold;
   final List<RetrievalHit> hits;
@@ -288,6 +315,10 @@ class Retrieval {
   final int historyTurns;
 
   factory Retrieval.fromJson(Map<String, dynamic> j) => Retrieval(
+    route: j['route'] as String? ?? 'content',
+    items: ((j['items'] as List?) ?? const [])
+        .map((i) => InventoryEntry.fromJson(i as Map<String, dynamic>))
+        .toList(),
     query: j['query'] as String,
     threshold: _double(j['threshold']),
     hits: (j['hits'] as List)
