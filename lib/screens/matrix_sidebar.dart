@@ -6,6 +6,7 @@ import '../api/models.dart';
 import '../models/personality.dart';
 import '../state/chat.dart';
 import '../state/documents.dart';
+import '../state/prompts.dart';
 import '../state/settings.dart';
 import '../theme/app_theme.dart';
 import '../theme/fonts.dart';
@@ -470,17 +471,6 @@ class _MemoryFragments extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// The 4 most recent ready items: this chat's attachments first, then the library.
-List<Document> recentFragments({required List<Document> attached, required List<Document> library, int max = 4}) {
-  List<Document> ready(List<Document> l) =>
-      [for (final d in l) if (d.status == 'ready') d]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-  final seen = <String>{};
-  return [
-    for (final d in [...ready(attached), ...ready(library)])
-      if (seen.add(d.id)) d,
-  ].take(max).toList();
 }
 
 class _FragmentNode extends StatefulWidget {

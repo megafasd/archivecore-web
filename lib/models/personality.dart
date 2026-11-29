@@ -18,12 +18,7 @@ enum Personality {
     greeting: "**Standard Core** online. Ask a question and I'll answer from what you've shared when it's relevant, "
         "or from general knowledge when it isn't.",
     placeholder: "Ask anything about what you've shared...",
-    prompts: [
-      "Summarize what I've shared",
-      'What are the key points?',
-      'List any dates or deadlines',
-      'What questions does this leave open?',
-    ],
+    starter: 'What are the key points?',
   ),
   vision(
     id: 'vision',
@@ -38,12 +33,7 @@ enum Personality {
     greeting: 'Greetings. Your archive is indexed and ready. Ask me anything; where your material holds the answer, '
         'I will draw on it, and tell you where it came from.',
     placeholder: 'Transmit a query to Vision...',
-    prompts: [
-      "Summarize what I've shared",
-      'What is the central idea here?',
-      'What connects these items?',
-      'What might I have missed?',
-    ],
+    starter: 'What connects these items?',
   ),
   edith(
     id: 'edith',
@@ -56,7 +46,7 @@ enum Personality {
     dot: Tw.sky400,
     greeting: 'Systems ready. Archive indexed. State your query.',
     placeholder: 'Issue a directive...',
-    prompts: ['Brief me on the archive', 'List key facts', 'Any dates or deadlines?', 'Who is involved?'],
+    starter: 'Brief me on the archive',
   ),
   friday(
     id: 'friday',
@@ -69,7 +59,7 @@ enum Personality {
     dot: Tw.emerald400,
     greeting: "All green on my side! Your material's loaded and searchable. What do you need?",
     placeholder: 'Send a request...',
-    prompts: ['Give me the quick rundown', 'What should I do first?', 'Any action items?', 'Explain it simply'],
+    starter: 'Give me the quick rundown',
   ),
   ultron(
     id: 'ultron',
@@ -82,12 +72,7 @@ enum Personality {
     dot: Tw.rose500,
     greeting: "Your archive is loaded. Modest, but serviceable. Ask your question; I'll make it worth the effort.",
     placeholder: 'Ask, if you must...',
-    prompts: [
-      'Summarize, efficiently',
-      'What is the weakest argument here?',
-      "What's actually important?",
-      "What's missing?",
-    ],
+    starter: "What's actually important?",
   );
 
   const Personality({
@@ -102,7 +87,7 @@ enum Personality {
     this.dotDark,
     required this.greeting,
     required this.placeholder,
-    required this.prompts,
+    required this.starter,
   });
 
   /// Sent to the API.
@@ -119,7 +104,8 @@ enum Personality {
   /// Shown as the first message of an empty chat. Not sent to the model.
   final String greeting;
   final String placeholder;
-  final List<String> prompts;
+  /// One personality-flavoured starter prompt; the others come from what is shared.
+  final String starter;
 
   /// Colour of the assistant's name label.
   Color nameColor(BuildContext context) => _dark(context) ? nameDark : nameLight;

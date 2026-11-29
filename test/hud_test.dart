@@ -6,6 +6,7 @@ import 'package:rag_chat/models/personality.dart';
 import 'package:rag_chat/screens/matrix_sidebar.dart';
 import 'package:rag_chat/state/chat.dart';
 import 'package:rag_chat/state/documents.dart';
+import 'package:rag_chat/state/prompts.dart';
 import 'package:rag_chat/state/settings.dart';
 import 'package:rag_chat/theme/app_theme.dart';
 import 'package:rag_chat/widgets/hud/hud.dart';
@@ -111,11 +112,11 @@ void main() {
     expect(c.read(promptOutboxProvider), isNull);
   });
 
-  test('every personality has a greeting, placeholder and four prompts without franchise names', () {
+  test('every personality has a greeting, placeholder and starter without franchise names', () {
     const banned = ['stark', 'wakanda', 'westview', 's.w.o.r.d', 'avengers', 'mind stone', 'jarvis', 'j.a.r.v.i.s'];
     for (final p in Personality.values) {
-      expect(p.prompts, hasLength(4));
-      final copy = [p.greeting, p.placeholder, p.tagline, ...p.prompts].join(' ').toLowerCase();
+      expect(p.starter, isNotEmpty);
+      final copy = [p.greeting, p.placeholder, p.tagline, p.starter].join(' ').toLowerCase();
       for (final w in banned) {
         expect(copy, isNot(contains(w)), reason: '${p.id} mentions $w');
       }

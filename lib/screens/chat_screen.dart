@@ -8,6 +8,7 @@ import '../api/models.dart';
 import '../models/personality.dart';
 import '../state/chat.dart';
 import '../state/documents.dart';
+import '../state/prompts.dart';
 import '../state/settings.dart';
 import '../theme/app_theme.dart';
 import '../theme/fonts.dart';
@@ -254,7 +255,7 @@ class _ChatFrame extends ConsumerWidget {
             },
           ),
           if (sending) _TypingStrip(messages: messages),
-          _QuickPrompts(enabled: !sending),
+          _QuickPrompts(conversationId: id),
           _Composer(conversationId: id, sending: sending),
         ],
       ),
@@ -799,37 +800,91 @@ class _TypingStrip extends ConsumerWidget {
   }
 }
 
-/// "QUERIES:" and the personality's starter prompts.
+/// The quick prompts row.
+/// - Empty chat: starters built from what has been shared.
+/// - After an answer: a placeholder while its follow-ups are worked out, then
+///   the follow-ups (faded in; never the starters in between).
+/// - No follow-ups (nothing to ground them in, small talk, or a reopened chat):
+///   the starters not asked yet in this chat, or nothing.
+/// Chips wrap instead of scrolling, so every one is visible; hidden while an
+/// answer is written.
 class _QuickPrompts extends ConsumerWidget {
-  const _QuickPrompts({required this.enabled});
-  final bool enabled;
+  const _QuickPrompts({required this.conversationId});
+  final String? conversationId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hud = VisionHud.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final p = ref.watch(settingsProvider.select((s) => s.personality));
+    final id = conversationId;
+    final chat = id == null ? null : ref.watch(chatProvider(id)).value;
+    if (chat != null && (chat.sending || chat.queued != null)) return const SizedBox.shrink();
+
+    final suggested = chat?.suggestions ?? const <String>[];
+    final suggesting = chat?.suggesting ?? false;
+    final messages = chat?.messages ?? const <Message>[];
+    final prompts = suggested.isNotEmpty
+        ? suggested
+        : starterPrompts(
+            attached: id == null ? const [] : ref.watch(attachmentsProvider(id)).value ?? const [],
+            library: ref.watch(libraryProvider).value ?? const [],
+            personality: ref.watch(settingsProvider.select((s) => s.personality)),
+            asked: [for (final m in messages) if (m.isUser) m.content],
+            askedInventory: messages.any((m) => m.retrieval?.route == 'inventory'),
+          );
+    if (!suggesting && prompts.isEmpty) return const SizedBox.shrink();
+
+    final follow = suggesting || suggested.isNotEmpty;
+    final Widget content = suggesting
+        ? Row(
+            key: const ValueKey('suggesting'),
+            children: [
+              TypingDots(colors: hud.dark ? const [Tw.amber400, Tw.emerald400, Tw.rose500] : const [Tw.cyan400, Tw.cyan400, Tw.cyan400]),
+              const SizedBox(width: Gap.md),
+              Text('FINDING FOLLOW-UPS…', style: hudLabel(size: 11, color: hud.typingText, spacing: 1.6)),
+            ],
+          )
+        : Wrap(
+            key: ValueKey(prompts.join('|')),
+            spacing: Gap.sm,
+            runSpacing: Gap.sm,
+            children: [
+              for (final q in prompts) _PromptChip(text: q, onTap: () => ref.read(promptOutboxProvider.notifier).send(q)),
+            ],
+          );
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, Gap.sm),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, Gap.md),
       decoration: BoxDecoration(
         color: hud.elevated.withValues(alpha: 0.6),
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
       ),
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              Text('QUERIES:', style: hudLabel(size: 10, color: scheme.outline)),
-              const SizedBox(width: Gap.sm),
-              for (final q in p.prompts) ...[
-                _PromptChip(text: q, onTap: enabled ? () => ref.read(promptOutboxProvider.notifier).send(q) : null),
-                const SizedBox(width: Gap.sm),
-              ],
-            ],
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Same height as a chip, so the label lines up with the first row.
+          SizedBox(
+            height: 32,
+            child: Center(
+              child: Text(follow ? 'FOLLOW UP:' : 'QUERIES:', style: hudLabel(size: 10, color: scheme.outline)),
+            ),
           ),
-        ),
+          const SizedBox(width: Gap.sm),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 32),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 150),
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [...previous, ?current],
+                ),
+                child: content,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -852,26 +907,33 @@ class _PromptChipState extends State<_PromptChip> {
     final hud = VisionHud.of(context);
     final scheme = Theme.of(context).colorScheme;
     final hot = _hover && widget.onTap != null;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: 6),
-          decoration: BoxDecoration(
-            color: hud.elevated,
-            borderRadius: BorderRadius.circular(Radii.xs),
-            border: Border.all(color: hot ? hud.accentHover : scheme.outlineVariant),
-          ),
-          child: Text(
-            widget.text,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: hot ? (hud.dark ? Tw.amber300 : Tw.cyan600) : scheme.onSurface,
+    return Tooltip(
+      message: widget.text,
+      waitDuration: const Duration(milliseconds: 500),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: Gap.md, vertical: 6),
+            decoration: BoxDecoration(
+              color: hud.elevated,
+              borderRadius: BorderRadius.circular(Radii.xs),
+              border: Border.all(color: hot ? hud.accentHover : scheme.outlineVariant),
+            ),
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Text(
+              widget.text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: hot ? (hud.dark ? Tw.amber300 : Tw.cyan600) : scheme.onSurface,
+              ),
             ),
           ),
         ),

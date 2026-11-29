@@ -38,6 +38,8 @@ class ChatState {
     this.selectedId,
     this.queued,
     this.queuedFor = const [],
+    this.suggestions = const [],
+    this.suggesting = false,
   });
 
   final List<Message> messages;
@@ -53,6 +55,13 @@ class ChatState {
   /// Filenames [queued] is still waiting for.
   final List<String> queuedFor;
 
+  /// Follow-up questions offered after the latest answer (not saved).
+  final List<String> suggestions;
+
+  /// The answer is complete and its follow-ups are being worked out: the quick
+  /// prompts show a placeholder rather than stale starters (no flash).
+  final bool suggesting;
+
   Message? get selected {
     final assistants = messages.where((m) => !m.isUser);
     if (assistants.isEmpty) return null;
@@ -67,12 +76,16 @@ class ChatState {
     String? selectedId,
     Object? queued = _keep,
     List<String>? queuedFor,
+    List<String>? suggestions,
+    bool? suggesting,
   }) => ChatState(
     messages: messages ?? this.messages,
     sending: sending ?? this.sending,
     selectedId: selectedId ?? this.selectedId,
     queued: identical(queued, _keep) ? this.queued : queued as String?,
     queuedFor: queuedFor ?? this.queuedFor,
+    suggestions: suggestions ?? this.suggestions,
+    suggesting: suggesting ?? this.suggesting,
   );
 }
 
@@ -93,6 +106,18 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
 
   ChatState get _current => state.value ?? const ChatState();
 
+  /// A chat created for its first message is still loading its (empty) history
+  /// when that message is sent. Wait for it: a load that finishes mid-send would
+  /// replace the message being answered, which then vanished for seconds.
+  Future<void> _loaded() async {
+    if (!state.isLoading) return;
+    try {
+      await future;
+    } catch (_) {
+      // Sending works without the history; the error shows on the chat.
+    }
+  }
+
   void _set(ChatState s) {
     if (ref.mounted) state = AsyncData(s);
   }
@@ -107,6 +132,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
   /// lives here, not in the composer, so switching chats does not lose it and the
   /// file keeps being followed while another chat is open.
   Future<void> sendWhenReady(String text) async {
+    await _loaded();
     final s = _current;
     if (s.sending || s.queued != null) return;
     // Not pendingAttachmentsProvider: it watches this provider (a cycle).
@@ -156,8 +182,9 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
   }
 
   /// Sends a message, with the chat attachments not yet sent on any message,
-  /// and streams the answer into the state.
+  /// and streams the answer (then any follow-up suggestions) into the state.
   Future<void> send(String text, {List<Document> attachments = const []}) async {
+    await _loaded();
     final s = _current;
     if (s.sending) return;
     final isFirst = s.messages.isEmpty;
@@ -180,6 +207,8 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       personality: personality,
     );
     var messages = [...s.messages, user, answer];
+    var suggestions = const <String>[];
+    var suggesting = false;
 
     void emit() {
       if (!ref.mounted) return;
@@ -189,6 +218,8 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
           messages: messages,
           sending: answer.streaming,
           selectedId: answer.id,
+          suggestions: suggestions,
+          suggesting: suggesting,
         ),
       );
     }
@@ -228,8 +259,15 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
               createdAt: saved.createdAt,
               personality: saved.personality,
             );
+            // The answer is complete; suggestions may still follow.
+            if (ref.mounted) ref.read(streamingProvider.notifier).set(false);
+            suggesting = true;
+          case 'suggestions':
+            suggestions = [for (final s in (e.data['items'] as List? ?? const [])) '$s'];
+            suggesting = false;
           case 'error':
             answer = answer.copyWith(streaming: false, error: e.data['message'] as String?);
+            suggesting = false;
         }
         emit();
       }
@@ -239,6 +277,8 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     } catch (e) {
       answer = answer.copyWith(streaming: false, error: '$e');
     }
+    // The stream is over: whatever suggestions there are have arrived.
+    suggesting = false;
     emit();
     if (ref.mounted) ref.read(streamingProvider.notifier).set(false);
     if (isFirst) unawaited(ref.read(conversationsProvider.notifier).refresh());
