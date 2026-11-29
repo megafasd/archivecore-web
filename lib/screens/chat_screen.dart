@@ -797,14 +797,19 @@ class MessageBubble extends ConsumerWidget {
     ];
   }
 
-  /// Normal mode: each cited source once, by the filename the user uploaded,
-  /// with no numbers or times. Two items with the same name read as one.
+  /// Normal mode: each source once, by the filename the user uploaded, as a
+  /// chip that opens it at its best excerpt (its time in the tooltip).
+  /// The cited sources; when the model wrote no [n] (small models often do
+  /// not), every source it was given, as Developer mode does. Without that,
+  /// such an answer showed no source at all and nothing could be opened.
   List<Widget> _references(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final explicit = message.citations.where((c) => c.cited).toList();
+    final given = explicit.isNotEmpty ? explicit : message.citations;
     final seen = <String>{};
     final refs = [
-      for (final c in message.citations)
-        if (c.cited && seen.add(c.filename)) c,
+      for (final c in [...given]..sort((a, b) => a.n.compareTo(b.n)))
+        if (seen.add(c.filename)) c,
     ];
     if (refs.isEmpty) return const [];
     return [
@@ -816,9 +821,18 @@ class MessageBubble extends ConsumerWidget {
         runSpacing: Gap.sm,
         children: [
           for (final c in refs)
-            Chip(
-              avatar: Icon(modalityIcon(c.modality), size: 15, color: VisionHud.of(context).accentText),
-              label: Text(c.filename, overflow: TextOverflow.ellipsis),
+            Builder(
+              builder: (context) {
+                final hit = _hitFor(c.n);
+                // The label stays the plain filename (Normal mode shows no
+                // numbers or times); the time is in the tooltip.
+                return ActionChip(
+                  tooltip: c.startMs >= 0 ? 'Open at ${formatMs(c.startMs)}' : 'Open the source',
+                  avatar: Icon(modalityIcon(c.modality), size: 15, color: VisionHud.of(context).accentText),
+                  label: Text(c.filename, overflow: TextOverflow.ellipsis),
+                  onPressed: hit == null ? null : () => showSource(context, hit),
+                );
+              },
             ),
         ],
       ),

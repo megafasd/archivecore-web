@@ -84,6 +84,70 @@ Future<void> _finish(WidgetTester tester) async {
 }
 
 void main() {
+  group('sources under an answer (Normal mode)', () {
+    Map<String, dynamic> cite(int n, String file, String modality, int startMs, {bool cited = false}) => {
+      'n': n,
+      'chunkId': 'k$n',
+      'documentId': 'd-$file',
+      'filename': file,
+      'modality': modality,
+      'startMs': startMs,
+      'endMs': startMs < 0 ? -1 : startMs + 20000,
+      'similarity': 0.7,
+      'snippet': 'excerpt $n of $file',
+      'hasFrame': false,
+      'cited': cited,
+    };
+    List<Message> answer(List<Map<String, dynamic>> citations, String text) => [
+      Message.fromJson({'id': 'u1', 'role': 'user', 'content': 'Who led the bridge restoration?'}),
+      Message.fromJson({'id': 'a1', 'role': 'assistant', 'content': text, 'citations': citations}),
+    ];
+    const video = 'uat-kestrel-tour.mp4';
+
+    testWidgets('no [n] in the answer: every source it was given, once each, as chips that open it', (tester) async {
+      await _pump(
+        tester,
+        api: _FakeApi(
+          history: answer([
+            cite(2, video, 'video', 40000),
+            cite(1, video, 'video', 20000),
+            cite(3, 'notes.txt', 'text', -1),
+          ], 'The stone bridge was led by Bartholomew Quince.'),
+        ),
+      );
+      expect(find.text('References'), findsOneWidget);
+      // One chip per file, opening that file's best (lowest-numbered) excerpt;
+      // the label is the plain filename, the time is in the tooltip.
+      expect(find.text(video), findsOneWidget);
+      expect(find.byTooltip('Open at 0:20'), findsOneWidget);
+      expect(find.byTooltip('Open at 0:40'), findsNothing);
+      expect(find.text('notes.txt'), findsOneWidget);
+      final chip = tester.widget<ActionChip>(find.ancestor(of: find.text(video), matching: find.byType(ActionChip)));
+      expect(chip.onPressed, isNotNull);
+
+      await tester.tap(find.text(video));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('0:20 – 0:40'), findsOneWidget);
+      await _finish(tester);
+    });
+
+    testWidgets('with [n] in the answer: only the cited sources', (tester) async {
+      await _pump(
+        tester,
+        api: _FakeApi(
+          history: answer([
+            cite(1, video, 'video', 20000, cited: true),
+            cite(2, 'notes.txt', 'text', -1),
+          ], 'Bartholomew Quince [1].'),
+        ),
+      );
+      expect(find.text(video), findsOneWidget);
+      expect(find.text('notes.txt'), findsNothing);
+      await _finish(tester);
+    });
+  });
+
   group('a chat that cannot be loaded', () {
     testWidgets('gone (404): explains, offers a new session, and has no composer', (tester) async {
       final api = _FakeApi(messagesError: ApiException(404, 'conversation c9 not found'));

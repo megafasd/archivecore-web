@@ -8,8 +8,11 @@ const fakeChatTitle = 'Who speaks in the Pelican standup recording and when is t
 /// rather than extends ApiClient, whose fetch client exists only in a browser;
 /// any other call fails the test.
 class FakeApi implements ApiClient {
-  FakeApi({this.messagesError});
+  FakeApi({this.messagesError, this.history = const []});
   Object? messagesError;
+
+  /// The messages chat c1 loads with.
+  List<Message> history;
   int messageLoads = 0;
 
   @override
@@ -21,7 +24,7 @@ class FakeApi implements ApiClient {
   Future<List<Message>> messages(String conversationId) async {
     messageLoads++;
     if (messagesError != null) throw messagesError!;
-    return const [];
+    return history;
   }
 
   @override
