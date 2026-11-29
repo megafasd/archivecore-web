@@ -7,13 +7,24 @@ import 'api/models.dart';
 import 'screens/chat_screen.dart';
 import 'screens/chunk_inspector_screen.dart';
 import 'screens/library_screen.dart';
+import 'screens/matrix_sidebar.dart';
 import 'state/documents.dart';
+import 'state/settings.dart';
+import 'theme/app_theme.dart';
+import 'theme/fonts.dart';
+import 'theme/tokens.dart';
+import 'widgets/hud/hud.dart';
+import 'widgets/hud/hud_header.dart';
 
 final _router = GoRouter(
   initialLocation: '/chat',
   routes: [
     ShellRoute(
-      builder: (context, state, child) => _Shell(location: state.uri.path, child: child),
+      builder: (context, state, child) => _Shell(
+        location: state.uri.path,
+        conversationId: state.uri.path.startsWith('/chat/') ? state.pathParameters['id'] : null,
+        child: child,
+      ),
       routes: [
         GoRoute(path: '/chat', builder: (_, _) => const ChatScreen()),
         GoRoute(path: '/chat/:id', builder: (_, s) => ChatScreen(conversationId: s.pathParameters['id'])),
@@ -27,144 +38,142 @@ final _router = GoRouter(
   ],
 );
 
-class RagApp extends StatelessWidget {
+class RagApp extends ConsumerWidget {
   const RagApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    ThemeData theme(Brightness b) => ThemeData(
-      colorSchemeSeed: const Color(0xFF3B6EF5),
-      brightness: b,
-      useMaterial3: true,
-      visualDensity: VisualDensity.standard,
-    );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(settingsProvider.select((s) => s.themeMode));
     return MaterialApp.router(
-      title: 'RAG Chat',
+      title: 'Vision Chat',
       debugShowCheckedModeBanner: false,
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: themeMode,
+      themeAnimationDuration: const Duration(milliseconds: 350),
       routerConfig: _router,
     );
   }
 }
 
-/// Navigation rail plus a live health indicator for every backend dependency.
-class _Shell extends StatelessWidget {
-  const _Shell({required this.location, required this.child});
+/// Header on every route, the grid background, and the sessions / matrix
+/// drawers on narrow screens.
+class _Shell extends StatefulWidget {
+  const _Shell({required this.location, required this.conversationId, required this.child});
   final String location;
+  final String? conversationId;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final index = location.startsWith('/library') ? 1 : 0;
-    final narrow = MediaQuery.sizeOf(context).width < 600;
-    void go(int i) => context.go(i == 0 ? '/chat' : '/library');
+  State<_Shell> createState() => _ShellState();
+}
 
-    if (narrow) {
-      return Scaffold(
-        body: child,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: index,
-          onDestinationSelected: go,
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Chat'),
-            NavigationDestination(icon: Icon(Icons.folder_outlined), label: 'Knowledge base'),
-          ],
-        ),
-      );
-    }
+class _ShellState extends State<_Shell> {
+  final _scaffold = GlobalKey<ScaffoldState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final onChat = widget.location.startsWith('/chat');
+    final sessionsInDrawer = onChat && width < Breakpoints.sessionsInline;
+    final matrixInDrawer = onChat && width < Breakpoints.sidebarInline;
+
     return Scaffold(
-      body: Row(
-        children: [
-          NavigationRail(
-            selectedIndex: index,
-            onDestinationSelected: go,
-            labelType: NavigationRailLabelType.all,
-            leading: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Icon(Icons.hub_outlined, size: 32),
-            ),
-            trailing: const Expanded(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(padding: EdgeInsets.only(bottom: 16), child: _HealthButton()),
+      key: _scaffold,
+      drawer: sessionsInDrawer
+          ? Drawer(
+              width: Widths.sessions + 40,
+              child: GridBackground(
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(Gap.lg),
+                    child: SessionsPanel(selectedId: widget.conversationId),
+                  ),
+                ),
               ),
-            ),
-            destinations: const [
-              NavigationRailDestination(icon: Icon(Icons.chat_bubble_outline), label: Text('Chat')),
-              NavigationRailDestination(icon: Icon(Icons.folder_outlined), label: Text('Knowledge\nbase', textAlign: TextAlign.center)),
-            ],
+            )
+          : null,
+      endDrawer: matrixInDrawer
+          ? Drawer(
+              width: Widths.sidebar + 32,
+              child: GridBackground(
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(Gap.lg),
+                    child: MatrixSidebar(conversationId: widget.conversationId),
+                  ),
+                ),
+              ),
+            )
+          : null,
+      body: Column(
+        children: [
+          HudHeader(
+            location: widget.location,
+            conversationId: widget.conversationId,
+            onOpenSessions: sessionsInDrawer ? () => _scaffold.currentState?.openDrawer() : null,
+            onOpenMatrix: matrixInDrawer ? () => _scaffold.currentState?.openEndDrawer() : null,
+            onShowHealth: () => showDialog<void>(context: context, builder: (_) => const HealthDialog()),
           ),
-          const VerticalDivider(width: 1),
-          Expanded(child: child),
+          Expanded(child: GridBackground(child: widget.child)),
         ],
       ),
     );
   }
 }
 
-class _HealthButton extends ConsumerWidget {
-  const _HealthButton();
+class HealthDialog extends ConsumerWidget {
+  const HealthDialog({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final health = ref.watch(healthProvider);
     final scheme = Theme.of(context).colorScheme;
-    final color = switch (health) {
-      AsyncValue(:final value?) => value.ok ? Colors.green : Colors.orange,
-      AsyncValue(hasError: true) => scheme.error,
-      _ => scheme.outline,
-    };
-    return IconButton(
-      tooltip: 'System status',
-      icon: Icon(Icons.circle, color: color, size: 14),
-      onPressed: () {
-        ref.invalidate(healthProvider);
-        showDialog(context: context, builder: (_) => const _HealthDialog());
-      },
-    );
-  }
-}
-
-class _HealthDialog extends ConsumerWidget {
-  const _HealthDialog();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final health = ref.watch(healthProvider);
+    final hud = VisionHud.of(context);
     Widget row(String name, bool ok, String? detail) => ListTile(
       dense: true,
-      leading: Icon(ok ? Icons.check_circle : Icons.error, color: ok ? Colors.green : Colors.red),
-      title: Text(name),
-      subtitle: detail == null ? null : Text(detail),
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(ok ? Icons.check_circle_outline : Icons.error_outline, color: ok ? hud.okText : scheme.error),
+      title: Text(name.toUpperCase(), style: hudLabel(size: 12, weight: FontWeight.w600, color: scheme.onSurface)),
+      subtitle: detail == null ? null : Text(detail, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+    );
+    Widget info(String title, String body) => Padding(
+      padding: const EdgeInsets.only(top: Gap.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title.toUpperCase(), style: hudLabel(size: 10, color: scheme.outline)),
+          const SizedBox(height: 2),
+          Text(body, style: hudLabel(size: 12, color: scheme.onSurface, spacing: 0)),
+        ],
+      ),
     );
     return AlertDialog(
-      title: const Text('System status'),
+      title: const Text('SYSTEM STATUS'),
       content: SizedBox(
-        width: 420,
+        width: 440,
         child: switch (health) {
           AsyncValue(value: final Health h?) => Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               row('Business Layer', true, apiBase),
-              for (final (key, label) in [('database', 'Postgres + pgvector (via gRPC)'), ('ollama', 'Ollama'), ('whisper', 'Whisper')])
+              for (final (key, label) in [
+                ('database', 'Postgres + pgvector (via gRPC)'),
+                ('ollama', 'Ollama'),
+                ('whisper', 'Whisper'),
+              ])
                 row(label, h.check(key), (h.json[key] as Map?)?['detail'] as String?),
-              const Divider(),
-              ListTile(
-                dense: true,
-                title: const Text('Models'),
-                subtitle: Text(
-                  'chat ${h.models['chat']} · embeddings ${h.models['embed']} (${h.models['embedDim']}-d)\n'
-                  'speech ${h.models['whisper']} · context ${h.models['numCtx']} tokens',
-                ),
+              const Divider(height: Gap.xl),
+              info(
+                'Models',
+                'chat ${h.models['chat']} · embeddings ${h.models['embed']} (${h.models['embedDim']}-d)\n'
+                    'speech ${h.models['whisper']} · context ${h.models['numCtx']} tokens',
               ),
-              ListTile(
-                dense: true,
-                title: const Text('Retrieval'),
-                subtitle: Text(
-                  'chunks ~${h.rag['chunkTokens']} tokens, ${h.rag['chunkOverlap']} overlap · '
-                  'top ${h.rag['topK']} · min similarity ${h.rag['minSimilarity']}',
-                ),
+              info(
+                'Retrieval',
+                'chunks ~${h.rag['chunkTokens']} tokens, ${h.rag['chunkOverlap']} overlap · '
+                    'top ${h.rag['topK']} · min similarity ${h.rag['minSimilarity']}',
               ),
             ],
           ),
@@ -172,7 +181,10 @@ class _HealthDialog extends ConsumerWidget {
           _ => const LinearProgressIndicator(),
         },
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+      actions: [
+        TextButton(onPressed: () => ref.invalidate(healthProvider), child: const Text('RECHECK')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('CLOSE')),
+      ],
     );
   }
 }

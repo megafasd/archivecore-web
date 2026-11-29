@@ -330,6 +330,7 @@ class Message {
     this.correction,
     this.streaming = false,
     this.error,
+    this.createdAt,
   });
 
   final String id;
@@ -352,6 +353,9 @@ class Message {
   final bool streaming;
   final String? error;
 
+  /// When the message was saved; local while streaming.
+  final DateTime? createdAt;
+
   bool get isUser => role == 'user';
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
@@ -366,6 +370,7 @@ class Message {
         .toList(),
     promptTokens: _int(j['promptTokens']),
     completionTokens: _int(j['completionTokens']),
+    createdAt: j['createdAt'] == null ? null : DateTime.tryParse(j['createdAt'] as String)?.toLocal(),
   );
 
   Message copyWith({
@@ -379,6 +384,7 @@ class Message {
     Correction? correction,
     bool? streaming,
     String? error,
+    DateTime? createdAt,
   }) => Message(
     id: id ?? this.id,
     role: role,
@@ -392,6 +398,7 @@ class Message {
     correction: correction ?? this.correction,
     streaming: streaming ?? this.streaming,
     error: error ?? this.error,
+    createdAt: createdAt ?? this.createdAt,
   );
 }
 
@@ -492,4 +499,24 @@ String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
   return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+}
+
+final _citation = RegExp(r'\s?\[\d+\](?!\()');
+final _partialCitation = RegExp(r'\s?\[\d*$');
+
+/// The answer text without its [n] citation markers. Markdown links like
+/// `[1](x)` are kept. While `streaming`, a half-typed marker at the
+/// end is dropped too, so it never flashes on screen.
+String stripCitations(String text, {bool streaming = false}) {
+  final out = text.replaceAll(_citation, '');
+  return streaming ? out.replaceFirst(_partialCitation, '') : out;
+}
+
+/// A readable title for a file name: `q3_kickoff-call.mp4` -> `Q3 onboarding call`.
+String cleanTitle(String filename) {
+  final dot = filename.lastIndexOf('.');
+  final stem = dot > 0 ? filename.substring(0, dot) : filename;
+  final words = stem.replaceAll(RegExp(r'[_-]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (words.isEmpty) return filename;
+  return words[0].toUpperCase() + words.substring(1);
 }

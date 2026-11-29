@@ -8,6 +8,24 @@ void main() {
     expect(formatMs(3726000), '1:02:06');
   });
 
+  test('cleanTitle makes a readable title from a file name', () {
+    expect(cleanTitle('q3_kickoff-call.mp4'), 'Q3 onboarding call');
+    expect(cleanTitle('band.mp3'), 'Band');
+    expect(cleanTitle('meeting__notes  -- final.txt'), 'Meeting notes final');
+    expect(cleanTitle('README'), 'README');
+    expect(cleanTitle('notes_v1.2.final.pdf'), 'Notes v1.2.final');
+  });
+
+  test('stripCitations removes [n] markers but keeps links', () {
+    expect(stripCitations('a [1] b'), 'a b');
+    expect(stripCitations('Paris [1].'), 'Paris.');
+    expect(stripCitations('x[2][3]'), 'x');
+    expect(stripCitations('see [1](x)'), 'see [1](x)');
+    expect(stripCitations('foo [1', streaming: true), 'foo');
+    expect(stripCitations('foo [', streaming: true), 'foo');
+    expect(stripCitations('foo [', streaming: false), 'foo [');
+  });
+
   test('Message parses citations and token usage', () {
     final m = Message.fromJson({
       'id': 'm1',
@@ -36,6 +54,19 @@ void main() {
     expect(m.promptTokens, 550);
     expect(RetrievalHit.fromCitation(m.citations.single).used, isTrue);
     expect(m.attachments, isEmpty);
+  });
+
+  test('Message parses createdAt and keeps it through copyWith', () {
+    final m = Message.fromJson({
+      'id': 'm3',
+      'role': 'assistant',
+      'content': 'hi',
+      'citations': [],
+      'createdAt': '2026-11-29T04:43:13.194Z',
+    });
+    expect(m.createdAt, DateTime.utc(2026, 11, 29, 4, 43, 13, 194).toLocal());
+    expect(m.copyWith(content: 'x').createdAt, m.createdAt);
+    expect(Message.fromJson({'id': 'm4', 'role': 'user', 'content': 'q'}).createdAt, isNull);
   });
 
   test('Message parses the files sent with it', () {

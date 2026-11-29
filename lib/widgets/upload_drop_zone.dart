@@ -3,6 +3,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
+import '../theme/app_theme.dart';
+import '../theme/fonts.dart';
+import '../theme/tokens.dart';
 
 const uploadExtensions = [
   'txt', 'md', 'markdown', 'pdf', //
@@ -36,6 +39,7 @@ class _UploadDropZoneState extends State<UploadDropZone> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final scheme = t.colorScheme;
+    final hud = VisionHud.of(context);
     return DropTarget(
       onDragEntered: (_) => setState(() => _hovering = true),
       onDragExited: (_) => setState(() => _hovering = false),
@@ -48,7 +52,7 @@ class _UploadDropZoneState extends State<UploadDropZone> {
         if (files.isNotEmpty) widget.onFiles(files);
       },
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Radii.sm),
         onTap: () async {
           final files = await pickUploads();
           if (files.isNotEmpty) widget.onFiles(files);
@@ -57,19 +61,19 @@ class _UploadDropZoneState extends State<UploadDropZone> {
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
           decoration: BoxDecoration(
-            color: _hovering ? scheme.primaryContainer : scheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _hovering ? scheme.primary : scheme.outlineVariant, width: _hovering ? 2 : 1),
+            color: _hovering ? scheme.primaryContainer : scheme.surface,
+            borderRadius: BorderRadius.circular(Radii.sm),
+            border: Border.all(color: _hovering ? hud.accentHover : scheme.outlineVariant, width: _hovering ? 2 : 1),
           ),
           child: Column(
             children: [
-              Icon(Icons.cloud_upload_outlined, size: 36, color: scheme.primary),
-              const SizedBox(height: 8),
-              Text('Drop files here or click to browse', style: t.textTheme.titleSmall),
+              Icon(Icons.cloud_upload_outlined, size: 32, color: hud.accentText),
+              const SizedBox(height: 10),
+              Text('DROP FILES HERE OR CLICK TO BROWSE', style: hudTitle(size: 12, color: scheme.onSurface)),
               const SizedBox(height: 4),
               Text(
                 'Text (.txt .md .pdf) · Audio (.mp3 .wav .m4a …) · Video (.mp4 .mov .webm …)',
-                style: t.textTheme.bodySmall?.copyWith(color: scheme.outline),
+                style: hudLabel(size: 11, color: scheme.onSurfaceVariant, spacing: 0.2),
                 textAlign: TextAlign.center,
               ),
             ],

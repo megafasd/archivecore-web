@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rag_chat/api/models.dart';
+import 'package:rag_chat/screens/chat_screen.dart';
+import 'package:rag_chat/state/chat.dart';
+import 'package:rag_chat/state/settings.dart';
+import 'package:rag_chat/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// No network: the chat starts empty.
+class _FakeChat extends ChatNotifier {
+  _FakeChat(super.conversationId);
+
+  @override
+  Future<ChatState> build() async => const ChatState();
+}
+
+final _answer = Message(
+  id: 'a1',
+  role: 'assistant',
+  content: 'Paris [1].',
+  citations: [
+    Citation(
+      n: 1,
+      chunkId: 'c1',
+      documentId: 'd1',
+      filename: 'q3_kickoff-call.mp4',
+      modality: 'video',
+      startMs: 5000,
+      endMs: 9000,
+      similarity: 0.8,
+      snippet: 'Paris',
+      hasFrame: false,
+      cited: true,
+    ),
+  ],
+);
+
+Future<void> _pump(WidgetTester tester, {required bool developerMode}) async {
+  SharedPreferences.setMockInitialValues({'developerMode': developerMode});
+  final prefs = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        chatProvider('conv').overrideWith(() => _FakeChat('conv')),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(body: MessageBubble(conversationId: 'conv', message: _answer)),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
+/// All visible text, including what MarkdownBody renders as rich text.
+String _allText(WidgetTester tester) => [
+  for (final w in tester.widgetList(
+    find.byWidgetPredicate((w) => w is RichText || w is Text || w is SelectableText),
+  ))
+    switch (w) {
+      RichText() => w.text.toPlainText(),
+      Text() => w.data ?? w.textSpan?.toPlainText() ?? '',
+      SelectableText() => w.data ?? w.textSpan?.toPlainText() ?? '',
+      _ => '',
+    },
+].join('\n');
+
+void main() {
+  testWidgets('Normal mode hides markers and shows clean references', (tester) async {
+    await _pump(tester, developerMode: false);
+    final text = _allText(tester);
+    expect(text, contains('Paris.'));
+    expect(find.text('References'), findsOneWidget);
+    expect(find.text('Q3 onboarding call'), findsOneWidget);
+    expect(text, isNot(contains('[1]')));
+    expect(text, isNot(contains('0:05')));
+  });
+
+  testWidgets('Developer mode shows markers and numbered source chips', (tester) async {
+    await _pump(tester, developerMode: true);
+    expect(find.text('[1] q3_kickoff-call.mp4 @ 0:05'), findsOneWidget);
+    expect(find.text('References'), findsNothing);
+    expect(_allText(tester), contains('[1]'));
+  });
+}

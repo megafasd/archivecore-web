@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import 'documents.dart';
+import 'settings.dart';
 
 class ConversationsNotifier extends AsyncNotifier<List<Conversation>> {
   @override
@@ -77,8 +78,15 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       role: 'user',
       content: text,
       attachments: attachments.map(MessageAttachment.of).toList(),
+      createdAt: DateTime.now(),
     );
-    var answer = Message(id: 'local-answer-$now', role: 'assistant', content: '', streaming: true);
+    var answer = Message(
+      id: 'local-answer-$now',
+      role: 'assistant',
+      content: '',
+      streaming: true,
+      createdAt: DateTime.now(),
+    );
     var messages = [...s.messages, user, answer];
 
     void emit() {
@@ -88,12 +96,14 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     }
 
     emit();
+    ref.read(streamingProvider.notifier).set(true);
     final buffer = StringBuffer();
     try {
       final stream = ref.read(apiProvider).sendMessage(
         conversationId,
         text,
         attachmentIds: [for (final d in attachments) d.id],
+        personality: ref.read(settingsProvider).personality.id,
       );
       await for (final e in stream) {
         switch (e.event) {
@@ -117,6 +127,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
               estimatedPromptTokens: (usage['estimatedPromptTokens'] as num?)?.toInt(),
               correction: answer.correction,
               streaming: false,
+              createdAt: saved.createdAt,
             );
           case 'error':
             answer = answer.copyWith(streaming: false, error: e.data['message'] as String?);
@@ -130,6 +141,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       answer = answer.copyWith(streaming: false, error: '$e');
     }
     emit();
+    if (ref.mounted) ref.read(streamingProvider.notifier).set(false);
     if (isFirst) unawaited(ref.read(conversationsProvider.notifier).refresh());
   }
 }
@@ -146,3 +158,32 @@ final pendingAttachmentsProvider = Provider.autoDispose.family<List<Document>, S
   final sent = {for (final m in messages) for (final a in m.attachments) a.documentId};
   return [for (final d in attachments) if (!sent.contains(d.id)) d];
 });
+
+/// Whether any answer is streaming right now (drives the header, the
+/// waveform and the chat status badge).
+class StreamingNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}
+
+final streamingProvider = NotifierProvider<StreamingNotifier, bool>(StreamingNotifier.new);
+
+/// A message to send from outside the composer (quick prompts, memory
+/// fragments). The composer picks it up and sends it through its normal path,
+/// so pending attachments are respected.
+class PromptOutbox extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void send(String text) => state = text;
+
+  String? take() {
+    final text = state;
+    state = null;
+    return text;
+  }
+}
+
+final promptOutboxProvider = NotifierProvider<PromptOutbox, String?>(PromptOutbox.new);

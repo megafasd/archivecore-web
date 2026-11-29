@@ -122,4 +122,9 @@ final documentProvider = FutureProvider.autoDispose.family<Document, String>(
   (ref, id) => ref.read(apiProvider).document(id),
 );
 
-final healthProvider = FutureProvider<Health>((ref) => ref.read(apiProvider).health());
+/// Backend health, refreshed every 30s while something watches it.
+final healthProvider = FutureProvider<Health>((ref) {
+  final timer = Timer(const Duration(seconds: 30), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return ref.read(apiProvider).health();
+});

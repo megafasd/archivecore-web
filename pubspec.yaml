@@ -47,6 +47,7 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_web_plugins:
     sdk: flutter
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
@@ -69,6 +70,36 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Bundled (SIL OFL, licences in assets/fonts) so the HUD look does not
+  # depend on a font CDN.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-400.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-500.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-600.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-700.ttf
+          weight: 700
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-400.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono-500.ttf
+          weight: 500
+        - asset: assets/fonts/JetBrainsMono-600.ttf
+          weight: 600
+    - family: Orbitron
+      fonts:
+        - asset: assets/fonts/Orbitron-500.ttf
+          weight: 500
+        - asset: assets/fonts/Orbitron-600.ttf
+          weight: 600
+        - asset: assets/fonts/Orbitron-700.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

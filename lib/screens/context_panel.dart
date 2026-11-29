@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../state/chat.dart';
+import '../theme/app_theme.dart';
+import '../theme/fonts.dart';
+import '../theme/tokens.dart';
+import '../widgets/hud/hud.dart';
 import '../widgets/common.dart';
 import '../widgets/source_viewer.dart';
 
@@ -16,13 +20,17 @@ class ContextPanel extends ConsumerWidget {
     final t = Theme.of(context);
     final message = ref.watch(chatProvider(conversationId).select((s) => s.value?.selected));
 
+    final hud = VisionHud.of(context);
     return Material(
-      color: t.colorScheme.surfaceContainerLowest,
+      type: MaterialType.transparency,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(Gap.lg),
         children: [
-          Text('Retrieved context', style: t.textTheme.titleMedium),
-          const SizedBox(height: 4),
+          HudSectionTitle(
+            'Retrieved context',
+            diamond: hud.dark ? Tw.rose500 : Tw.cyan400,
+            trailing: hudTrailing(context, 'Tap an answer'),
+          ),
           Text(
             'Click an answer to inspect it. Chunks above the similarity threshold are placed in the prompt.',
             style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.outline),
@@ -46,7 +54,7 @@ class ContextPanel extends ConsumerWidget {
     final hits = r?.hits ?? m.citations.map(RetrievalHit.fromCitation).toList();
     return [
       if (r != null) ...[
-        Text('Search query', style: t.textTheme.labelMedium),
+        Text('SEARCH QUERY', style: hudLabel(size: 10, color: t.colorScheme.outline)),
         const SizedBox(height: 4),
         SelectableText(r.query, style: t.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
         const SizedBox(height: 4),
@@ -83,8 +91,8 @@ class _Usage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(value, style: t.textTheme.titleLarge),
-            Text(label, style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.outline)),
+            Text(value, style: hudLabel(size: 18, weight: FontWeight.w600, color: VisionHud.of(context).accentStrong, spacing: 0)),
+            Text(label.toUpperCase(), style: hudLabel(size: 10, color: t.colorScheme.outline)),
           ],
         ),
       ),
@@ -138,8 +146,16 @@ class _HitCard extends StatelessWidget {
                 Row(children: [
                   Icon(modalityIcon(hit.modality), size: 16),
                   const SizedBox(width: 6),
-                  Expanded(child: Text(hit.filename, overflow: TextOverflow.ellipsis, style: t.textTheme.titleSmall)),
-                  Text(label, style: t.textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600)),
+                  Expanded(child: Text(hit.filename, overflow: TextOverflow.ellipsis, style: hudLabel(size: 12, weight: FontWeight.w600, color: scheme.onSurface, spacing: 0))),
+                  const SizedBox(width: Gap.sm),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+                    ),
+                  ),
                 ]),
                 const SizedBox(height: 6),
                 Row(children: [

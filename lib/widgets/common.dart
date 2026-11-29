@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
+import '../theme/tokens.dart';
 
 IconData modalityIcon(String modality) => switch (modality) {
   'audio' => Icons.graphic_eq,
@@ -35,7 +36,7 @@ class StatusChip extends StatelessWidget {
     final label = pipelineLabels[doc.status] ?? doc.status;
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(Radii.sm)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -47,7 +48,7 @@ class StatusChip extends StatelessWidget {
             ),
             const SizedBox(width: 6),
           ],
-          Text(label, style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg, fontWeight: FontWeight.w600)),
         ],
       ),
     );
@@ -97,7 +98,10 @@ class SimilarityBar extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           value.toStringAsFixed(3),
-          style: TextStyle(fontFeatures: const [FontFeature.tabularFigures()], fontSize: 12, color: passes ? null : scheme.outline),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: passes ? null : scheme.outline,
+          ),
         ),
       ],
     );

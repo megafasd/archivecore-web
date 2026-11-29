@@ -43,7 +43,7 @@ class _CorrectionCardState extends ConsumerState<CorrectionCard> with AutomaticK
       setState(() {
         _edits[i] = _Status.failed;
         _errors[i] = err is ApiException && err.status == 409
-            ? 'Already changed: this text is no longer in the transcript.'
+            ? 'Already changed: this wording is no longer there.'
             : '$err';
       });
     }
@@ -96,7 +96,7 @@ class _CorrectionCardState extends ConsumerState<CorrectionCard> with AutomaticK
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  c.edits.length == 1 ? 'Fix the transcript?' : 'Fix the transcript in ${c.edits.length} places?',
+                  c.edits.length == 1 ? 'Fix the wording?' : 'Fix the wording in ${c.edits.length} places?',
                   style: t.textTheme.titleSmall,
                 ),
               ),
@@ -196,7 +196,7 @@ class _EditRow extends StatelessWidget {
             Flexible(
               child: Text(
                 '${edit.filename}${edit.startMs >= 0 ? ' @ ${formatMs(edit.startMs)}–${formatMs(edit.endMs)}' : ''}'
-                '${edit.occurrences > 1 ? ' · ${edit.occurrences} times in this part' : ''}',
+                '${edit.occurrences > 1 ? ' · ${edit.occurrences} times in this section' : ''}',
                 style: t.textTheme.labelMedium?.copyWith(color: scheme.outline),
                 overflow: TextOverflow.ellipsis,
               ),

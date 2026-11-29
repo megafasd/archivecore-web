@@ -29,6 +29,7 @@ class _ChunkInspectorScreenState extends ConsumerState<ChunkInspectorScreen> {
     final chunks = ref.watch(chunksProvider(widget.documentId));
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/library')),
         title: Text(doc.value?.filename ?? 'Document'),
