@@ -15,6 +15,7 @@ import '../theme/fonts.dart';
 import '../theme/tokens.dart';
 import '../widgets/common.dart';
 import '../widgets/correction_card.dart';
+import '../widgets/remembered.dart';
 import '../widgets/hud/hud.dart';
 import '../widgets/hud/hud_header.dart';
 import '../widgets/hud/persona_gem.dart';
@@ -585,7 +586,18 @@ class MessageBubble extends ConsumerWidget {
           padding: const EdgeInsets.only(top: Gap.sm),
           child: Text(message.error!, style: TextStyle(color: scheme.error)),
         ),
-      if (message.correction != null && !message.streaming) CorrectionCard(message.correction!),
+      if (!message.streaming && (message.correction != null || message.appliedCorrection != null))
+        dev
+            ? (message.correction == null
+                  ? const SizedBox.shrink()
+                  : CorrectionCard(message.correction!, applied: message.appliedCorrection))
+            : NormalCorrection(
+                message: message,
+                // The server applies a confident correction right after the answer;
+                // until the stream ends, wait for it instead of asking.
+                pending: conversationId != null &&
+                    (ref.watch(chatProvider(conversationId!).select((s) => s.value?.suggesting)) ?? false),
+              ),
       if (interactive)
         ...(dev ? _developerFooter(context) : (message.streaming ? const <Widget>[] : _references(context))),
     ];
@@ -826,8 +838,10 @@ class _QuickPrompts extends ConsumerWidget {
     final prompts = suggested.isNotEmpty
         ? suggested
         : starterPrompts(
-            attached: id == null ? const [] : ref.watch(attachmentsProvider(id)).value ?? const [],
-            library: ref.watch(libraryProvider).value ?? const [],
+            referenced: referencedFiles(
+              attached: id == null ? const [] : ref.watch(attachmentsProvider(id)).value ?? const [],
+              messages: messages,
+            ),
             personality: ref.watch(settingsProvider.select((s) => s.personality)),
             asked: [for (final m in messages) if (m.isUser) m.content],
           );

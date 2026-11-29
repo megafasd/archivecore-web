@@ -29,6 +29,9 @@ class _FakeApi implements ApiClient {
   /// Each sent message as "text | attachment ids".
   final sent = <String>[];
 
+  /// applyCorrections as sent with each message.
+  final applyFlags = <bool>[];
+
   /// When set, sendMessage streams these events instead of a plain "done".
   Stream<SseEvent>? answer;
 
@@ -59,8 +62,10 @@ class _FakeApi implements ApiClient {
     String content, {
     List<String> attachmentIds = const [],
     String personality = 'neutral',
+    bool applyCorrections = false,
   }) {
     sent.add('$content | ${attachmentIds.join(',')}');
+    applyFlags.add(applyCorrections);
     if (answer != null) return answer!;
     return Stream.fromIterable([
       SseEvent('done', {
@@ -74,8 +79,8 @@ class _FakeApi implements ApiClient {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
 }
 
-Future<(ProviderContainer, _FakeApi)> _setup() async {
-  SharedPreferences.setMockInitialValues({});
+Future<(ProviderContainer, _FakeApi)> _setup({bool developerMode = false}) async {
+  SharedPreferences.setMockInitialValues({'developerMode': developerMode});
   final prefs = await SharedPreferences.getInstance();
   final api = _FakeApi([_doc('d1', status: 'embedding')]);
   final c = ProviderContainer(
@@ -196,67 +201,107 @@ void main() {
     expect(c.read(chatProvider('c1')).value?.suggestions, isEmpty);
   });
 
+  test('Normal mode asks the server to apply corrections; Developer mode does not', () async {
+    for (final dev in [false, true]) {
+      final (c, api) = await _setup(developerMode: dev);
+      api.attached = [];
+      await c.read(chatProvider('c1').future);
+      await c.read(chatProvider('c1').notifier).sendWhenReady('q');
+      expect(api.applyFlags, [!dev], reason: 'developerMode: $dev');
+    }
+  });
+
+  test('an applied correction is kept on the answer, for undo', () async {
+    final (c, api) = await _setup();
+    api.attached = [];
+    api.answer = Stream.fromIterable([
+      SseEvent('done', {
+        'message': {'id': 'a1', 'role': 'assistant', 'content': 'ok', 'citations': []},
+        'usage': {'estimatedPromptTokens': 0},
+      }),
+      SseEvent('correction-applied', {
+        'edits': [
+          {'chunkId': 'k1', 'documentId': 'd1', 'before': 'the color', 'after': 'the cover'},
+        ],
+        'note': null,
+      }),
+    ]);
+    await c.read(chatProvider('c1').future);
+    await c.read(chatProvider('c1').notifier).sendWhenReady('it is cover, not color');
+    final applied = c.read(chatProvider('c1')).value!.messages.last.appliedCorrection;
+    expect(applied?.edits.single.after, 'the cover');
+    expect(applied?.edits.single.before, 'the color');
+  });
+
   group('starterPrompts', () {
-    test('leaves out what this chat already asked, however it was typed', () {
-      final out = starterPrompts(
-        attached: [_doc('song', day: 2)],
-        library: [_doc('policy', scope: 'library', day: 5)],
-        personality: Personality.vision,
-        asked: ['summarize SONG.mp3', '  What connects these items  '],
-      );
-      expect(out, ['What are the key points of policy.mp3?']);
-    });
-
-    test('never asks about the archive list', () {
-      for (final p in Personality.values) {
-        final out = starterPrompts(
-          attached: [_doc('song', day: 2)],
-          library: [_doc('policy', scope: 'library', day: 5)],
-          personality: p,
-        );
-        expect(out, isNot(contains('What have I shared?')));
-      }
-    });
-
-    test('is empty when everything was asked', () {
-      expect(
-        starterPrompts(
-          attached: const [],
-          library: const [],
-          personality: Personality.edith,
-          asked: ['What can you help me with?', Personality.edith.starter],
-        ),
-        isEmpty,
-      );
-    });
-
-    test('names real items, this chat first, plus the personality starter', () {
-      final out = starterPrompts(
-        attached: [_doc('song', day: 2)],
-        library: [_doc('policy', scope: 'library', day: 5), _doc('old', scope: 'library', day: 1)],
-        personality: Personality.vision,
-      );
-      expect(out, [
-        'Summarize song.mp3',
-        'What are the key points of policy.mp3?',
+    test('a new chat gets generic starters, never an archive file', () {
+      expect(starterPrompts(referenced: const [], personality: Personality.vision), [
+        'What can you help me with?',
+        'What are the key points?',
         Personality.vision.starter,
       ]);
     });
 
-    test('with nothing shared, offers help and the personality starter', () {
-      expect(starterPrompts(attached: const [], library: const [], personality: Personality.edith), [
-        'What can you help me with?',
+    test('files the chat referenced appear, newest first, two at most', () {
+      final out = starterPrompts(referenced: ['song.mp3', 'policy.txt', 'old.wav'], personality: Personality.edith);
+      expect(out, [
+        'Summarize song.mp3',
+        'Summarize policy.txt',
+        'What are the key points?',
         Personality.edith.starter,
       ]);
     });
 
-    test('skips items still processing', () {
+    test('leaves out what this chat already asked, however it was typed, and duplicates', () {
+      // Standard Core's starter is "What are the key points?": listed once.
       final out = starterPrompts(
-        attached: [_doc('wip', status: 'embedding')],
-        library: [_doc('policy', scope: 'library')],
+        referenced: ['song.mp3'],
         personality: Personality.neutral,
+        asked: ['summarize SONG.mp3'],
       );
-      expect(out, ['Summarize policy.mp3', Personality.neutral.starter]);
+      expect(out, ['What are the key points?']);
+    });
+
+    test('never asks about the archive list', () {
+      for (final p in Personality.values) {
+        expect(starterPrompts(referenced: ['a.mp3'], personality: p), isNot(contains('What have I shared?')));
+      }
     });
   });
+
+  group('referencedFiles', () {
+    Message answer(List<(String, bool)> cites) => Message(
+      id: 'a',
+      role: 'assistant',
+      content: 'x',
+      citations: [
+        for (final (f, cited) in cites)
+          Citation(
+            n: 1,
+            chunkId: 'k',
+            documentId: f,
+            filename: f,
+            modality: 'audio',
+            startMs: 0,
+            endMs: 1,
+            similarity: 0.5,
+            snippet: '',
+            hasFrame: false,
+            cited: cited,
+          ),
+      ],
+    );
+
+    test('ready attachments first, then files answers cited (newest answer first)', () {
+      final out = referencedFiles(
+        attached: [_doc('mine', day: 3), _doc('wip', status: 'embedding', day: 9)],
+        messages: [
+          answer([('old.txt', true)]),
+          answer([('new.mp3', true), ('given-not-cited.mp3', false), ('mine.mp3', true)]),
+        ],
+      );
+      expect(out, ['mine.mp3', 'new.mp3', 'old.txt']);
+    });
+  });
+
 }

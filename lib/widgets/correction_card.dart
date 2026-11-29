@@ -12,17 +12,25 @@ enum _Status { pending, saving, saved, dismissed, failed }
 /// Shown under an answer when the user's message corrected a transcript or
 /// stated a fact about a file. Nothing changes until the user confirms here.
 class CorrectionCard extends ConsumerStatefulWidget {
-  const CorrectionCard(this.correction, {super.key});
+  const CorrectionCard(this.correction, {super.key, this.applied});
   final Correction correction;
+
+  /// Already applied without asking (answer sent in Normal mode): shown as saved.
+  final AppliedCorrection? applied;
 
   @override
   ConsumerState<CorrectionCard> createState() => _CorrectionCardState();
 }
 
 class _CorrectionCardState extends ConsumerState<CorrectionCard> with AutomaticKeepAliveClientMixin {
-  late final List<_Status> _edits = List.filled(widget.correction.edits.length, _Status.pending);
+  late final List<_Status> _edits = [
+    for (final e in widget.correction.edits)
+      (widget.applied?.edits.any((a) => a.chunkId == e.chunkId && a.before == e.before) ?? false)
+          ? _Status.saved
+          : _Status.pending,
+  ];
   final Map<int, String> _errors = {};
-  _Status _note = _Status.pending;
+  late _Status _note = widget.applied?.note != null ? _Status.saved : _Status.pending;
   String? _noteError;
 
   // Keeps the choices while the message scrolls out of view.

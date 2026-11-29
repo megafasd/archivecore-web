@@ -359,6 +359,7 @@ class Message {
     this.estimatedPromptTokens,
     this.retrieval,
     this.correction,
+    this.appliedCorrection,
     this.streaming = false,
     this.error,
     this.createdAt,
@@ -382,6 +383,9 @@ class Message {
   /// A proposed transcript fix or note from the user's message; only for
   /// answers streamed in this session (nothing is saved until confirmed).
   final Correction? correction;
+
+  /// Normal mode: the correction the server applied without asking (undoable).
+  final AppliedCorrection? appliedCorrection;
   final bool streaming;
   final String? error;
 
@@ -419,6 +423,7 @@ class Message {
     int? estimatedPromptTokens,
     Retrieval? retrieval,
     Correction? correction,
+    AppliedCorrection? appliedCorrection,
     bool? streaming,
     String? error,
     DateTime? createdAt,
@@ -434,6 +439,7 @@ class Message {
     estimatedPromptTokens: estimatedPromptTokens ?? this.estimatedPromptTokens,
     retrieval: retrieval ?? this.retrieval,
     correction: correction ?? this.correction,
+    appliedCorrection: appliedCorrection ?? this.appliedCorrection,
     streaming: streaming ?? this.streaming,
     error: error ?? this.error,
     createdAt: createdAt ?? this.createdAt,
@@ -454,6 +460,7 @@ class CorrectionEdit {
     required this.after,
     required this.context,
     required this.occurrences,
+    this.confident = false,
   });
 
   final String chunkId;
@@ -473,6 +480,10 @@ class CorrectionEdit {
   /// How many times [before] appears in the chunk (all are replaced).
   final int occurrences;
 
+  /// The matched words are the ones the user called wrong (not just a similar
+  /// line): Normal mode may apply it without asking.
+  final bool confident;
+
   factory CorrectionEdit.fromJson(Map<String, dynamic> j) => CorrectionEdit(
     chunkId: j['chunkId'] as String,
     documentId: j['documentId'] as String,
@@ -484,6 +495,7 @@ class CorrectionEdit {
     after: j['after'] as String,
     context: j['context'] as String? ?? '',
     occurrences: _int(j['occurrences']),
+    confident: j['confident'] as bool? ?? false,
   );
 }
 
@@ -500,6 +512,12 @@ class Correction {
   final ({String documentId, String filename, String text})? note;
 
   bool get isEmpty => edits.isEmpty && note == null;
+
+  /// Safe to apply without asking (the server's rule): every edit holds the
+  /// wrong words and all are in one item; a stated fact alone always is.
+  bool get isConfident => edits.isEmpty
+      ? note != null
+      : edits.every((e) => e.confident) && edits.map((e) => e.documentId).toSet().length == 1;
 
   factory Correction.fromJson(Map<String, dynamic> j) {
     final n = j['note'] as Map<String, dynamic>?;
@@ -549,4 +567,34 @@ final _partialCitation = RegExp(r'\s?\[\d*$');
 String stripCitations(String text, {bool streaming = false}) {
   final out = text.replaceAll(_citation, '');
   return streaming ? out.replaceFirst(_partialCitation, '') : out;
+}
+
+/// A correction applied without asking (Normal mode), with what is needed to undo it.
+class AppliedCorrection {
+  AppliedCorrection({required this.edits, this.note});
+
+  final List<({String chunkId, String documentId, String before, String after})> edits;
+
+  /// The note before and after the stated fact was added.
+  final ({String documentId, String previous, String text})? note;
+
+  bool get isEmpty => edits.isEmpty && note == null;
+
+  factory AppliedCorrection.fromJson(Map<String, dynamic> j) {
+    final n = j['note'] as Map<String, dynamic>?;
+    return AppliedCorrection(
+      edits: [
+        for (final e in (j['edits'] as List? ?? const []).cast<Map<String, dynamic>>())
+          (
+            chunkId: e['chunkId'] as String,
+            documentId: e['documentId'] as String,
+            before: e['before'] as String,
+            after: e['after'] as String,
+          ),
+      ],
+      note: n == null
+          ? null
+          : (documentId: n['documentId'] as String, previous: n['previous'] as String? ?? '', text: n['text'] as String),
+    );
+  }
 }

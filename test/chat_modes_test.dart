@@ -125,6 +125,78 @@ void main() {
     });
   });
 
+  group('a correction', () {
+    final correction = Correction(
+      wrong: 'color',
+      right: "don't wanna touch the cover",
+      edits: [
+        CorrectionEdit(
+          chunkId: 'k1',
+          documentId: 'd1',
+          filename: 'Paper Lantern.mp3',
+          modality: 'audio',
+          startMs: 57000,
+          endMs: 82000,
+          before: "don't wanna touch the color",
+          after: "don't wanna touch the cover",
+          context: '…',
+          occurrences: 1,
+          confident: true,
+        ),
+      ],
+    );
+    final applied = AppliedCorrection(
+      edits: [(chunkId: 'k1', documentId: 'd1', before: "don't wanna touch the color", after: "don't wanna touch the cover")],
+    );
+
+    testWidgets('Normal mode: applied without asking, no inner workings', (tester) async {
+      await _pump(
+        tester,
+        developerMode: false,
+        message: _answer.copyWith(correction: correction, appliedCorrection: applied),
+      );
+      expect(find.text('REMEMBERED'), findsOneWidget);
+      expect(find.text('UNDO'), findsOneWidget);
+      expect(find.textContaining('Fix the wording'), findsNothing);
+      expect(find.textContaining('0:57'), findsNothing);
+    });
+
+    testWidgets('Normal mode: not confident, asks in plain words', (tester) async {
+      final unsure = Correction(
+        wrong: correction.wrong,
+        right: correction.right,
+        edits: [
+          CorrectionEdit(
+            chunkId: 'k1',
+            documentId: 'd1',
+            filename: 'Paper Lantern.mp3',
+            modality: 'audio',
+            startMs: 0,
+            endMs: 1,
+            before: 'x',
+            after: 'y',
+            context: '',
+            occurrences: 1,
+          ),
+        ],
+      );
+      await _pump(tester, developerMode: false, message: _answer.copyWith(correction: unsure));
+      expect(find.text('Should I remember “don\'t wanna touch the cover” for Paper Lantern.mp3?'), findsOneWidget);
+      expect(find.text('YES'), findsOneWidget);
+      expect(find.textContaining('Fix the wording'), findsNothing);
+    });
+
+    testWidgets('Developer mode: the card, with the applied edit shown as saved', (tester) async {
+      await _pump(
+        tester,
+        developerMode: true,
+        message: _answer.copyWith(correction: correction, appliedCorrection: applied),
+      );
+      expect(find.textContaining('Fix the wording'), findsOneWidget);
+      expect(find.text('REMEMBERED'), findsNothing);
+    });
+  });
+
   testWidgets('an answer keeps the personality that wrote it after a switch', (tester) async {
     await _pump(
       tester,

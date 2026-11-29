@@ -190,6 +190,8 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     final isFirst = s.messages.isEmpty;
     // The answer keeps this personality even if the user switches mid-stream.
     final personality = ref.read(settingsProvider).personality.id;
+    // Normal mode: confident corrections are applied without asking.
+    final applyCorrections = !ref.read(settingsProvider).developerMode;
     final now = DateTime.now().microsecondsSinceEpoch;
     final user = Message(
       id: 'local-user-$now',
@@ -233,6 +235,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         text,
         attachmentIds: [for (final d in attachments) d.id],
         personality: personality,
+        applyCorrections: applyCorrections,
       );
       await for (final e in stream) {
         switch (e.event) {
@@ -262,6 +265,9 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
             // The answer is complete; suggestions may still follow.
             if (ref.mounted) ref.read(streamingProvider.notifier).set(false);
             suggesting = true;
+          case 'correction-applied':
+            final applied = AppliedCorrection.fromJson(e.data);
+            if (!applied.isEmpty) answer = answer.copyWith(appliedCorrection: applied);
           case 'suggestions':
             suggestions = [for (final s in (e.data['items'] as List? ?? const [])) '$s'];
             suggesting = false;

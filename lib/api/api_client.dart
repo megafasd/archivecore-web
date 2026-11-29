@@ -151,10 +151,16 @@ class ApiClient {
     String content, {
     List<String> attachmentIds = const [],
     String personality = 'neutral',
+    bool applyCorrections = false,
   }) {
     final req = http.Request('POST', url('/conversations/$conversationId/messages'))
       ..headers['content-type'] = 'application/json'
-      ..body = jsonEncode({'content': content, 'attachmentIds': attachmentIds, 'personality': personality});
+      ..body = jsonEncode({
+        'content': content,
+        'attachmentIds': attachmentIds,
+        'personality': personality,
+        'applyCorrections': applyCorrections,
+      });
     return _sse(req);
   }
 
