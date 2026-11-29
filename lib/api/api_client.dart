@@ -9,8 +9,8 @@ import 'package:mime/mime.dart';
 
 import 'models.dart';
 
-/// Business Layer base URL, set at build time: --dart-define=API_BASE=http://host:3000
-const apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://localhost:3000');
+/// Business Layer base URL including /{API_PREFIX}/v1, set at build time: --dart-define=API_BASE=http://host:3000/rag/v1
+const apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://localhost:3000/rag/v1');
 
 final apiProvider = Provider<ApiClient>((ref) => ApiClient(apiBase));
 

@@ -12,13 +12,13 @@ Flutter web client of the RAG chatbot. It talks only to the Business Layer (HTTP
 
 - Streaming uses `fetch_client`. The default browser HTTP client buffers the whole response, which would hold back server-sent events until the answer finished.
 - State is Riverpod (`lib/state`); routing is go_router (`lib/app.dart`); API types are in `lib/api/models.dart`.
-- The Business Layer URL is fixed at build time: `--dart-define=API_BASE=http://localhost:3000`.
+- The Business Layer URL is fixed at build time: `--dart-define=API_BASE=http://localhost:3000/rag/v1`.
 
 ## Run
 
 ```
 flutter pub get
-flutter run -d chrome --dart-define=API_BASE=http://localhost:3000
+flutter run -d chrome --dart-define=API_BASE=http://localhost:3000/rag/v1
 flutter test
 ```
 
