@@ -1,8 +1,8 @@
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
+import 'browser_drop_stub.dart' if (dart.library.js_interop) 'browser_drop_web.dart';
 import '../theme/app_theme.dart';
 import '../theme/fonts.dart';
 import '../theme/tokens.dart';
@@ -41,17 +41,9 @@ class _UploadDropZoneState extends State<UploadDropZone> {
     final t = Theme.of(context);
     final scheme = t.colorScheme;
     final hud = VisionHud.of(context);
-    return DropTarget(
-      onDragEntered: (_) => setState(() => _hovering = true),
-      onDragExited: (_) => setState(() => _hovering = false),
-      onDragDone: (detail) async {
-        setState(() => _hovering = false);
-        final files = <UploadSource>[];
-        for (final f in detail.files) {
-          files.add(UploadSource(name: f.name, size: await f.length(), open: f.openRead, mime: f.mimeType));
-        }
-        if (files.isNotEmpty) widget.onFiles(files);
-      },
+    return BrowserDropTarget(
+      onHover: (on) => setState(() => _hovering = on),
+      onFiles: widget.onFiles,
       child: InkWell(
         borderRadius: BorderRadius.circular(Radii.sm),
         onTap: () async {
