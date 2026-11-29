@@ -611,11 +611,23 @@ String formatBytes(int bytes) {
 final _citation = RegExp(r'\s?\[\d+\](?!\()');
 final _partialCitation = RegExp(r'\s?\[\d*$');
 
-/// The answer text without its [n] citation markers. Markdown links like
-/// `[1](x)` are kept. While `streaming`, a half-typed marker at the
-/// end is dropped too, so it never flashes on screen.
+/// Brackets around nothing but markers, "([1])" or "([2][3])": removing just
+/// the markers left an empty "()" in the sentence.
+final _citationGroup = RegExp(r'\s?\((\s*\[\d+\]\s*,?)+\)');
+
+/// A picture label the model copied from the prompt ("[image 1 attached]");
+/// the server removes it on saving, this covers the answer while it streams.
+final _pictureLabel = RegExp(
+  r'\s?\(\s*\[image \d+ attached\]\s*\)|\s?\[image \d+ attached\]|\s?[—–-]?\s*\(?picture attached \(\d+\)\)?',
+  caseSensitive: false,
+);
+
+/// The answer text without its [n] citation markers (with any brackets that
+/// held only markers) and without copied picture labels. Markdown links like
+/// `[1](x)` and ordinary brackets like `print()` are kept. While `streaming`,
+/// a half-typed marker at the end is dropped too, so it never flashes on screen.
 String stripCitations(String text, {bool streaming = false}) {
-  final out = text.replaceAll(_citation, '');
+  final out = text.replaceAll(_pictureLabel, '').replaceAll(_citationGroup, '').replaceAll(_citation, '');
   return streaming ? out.replaceFirst(_partialCitation, '') : out;
 }
 

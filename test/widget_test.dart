@@ -18,6 +18,16 @@ void main() {
     expect(stripCitations('foo [', streaming: false), 'foo [');
   });
 
+  test('stripCitations leaves no empty brackets or copied picture labels', () {
+    expect(stripCitations('The first image ([1]), with its window, is calm.'), 'The first image, with its window, is calm.');
+    expect(stripCitations('Both photos ([2][3]) are warm.'), 'Both photos are warm.');
+    expect(stripCitations('Looking at DSCF0973.JPG ([image 1 attached]), the mood is quiet.'), 'Looking at DSCF0973.JPG, the mood is quiet.');
+    expect(stripCitations('The photo [Image 2 attached] shows a street.'), 'The photo shows a street.');
+    expect(stripCitations('DSCF0973.JPG — picture attached (1) shows a window.'), 'DSCF0973.JPG shows a window.');
+    // Ordinary brackets and their contents stay.
+    expect(stripCitations('Call print() then (see notes) [1].'), 'Call print() then (see notes).');
+  });
+
   test('Message parses citations and token usage', () {
     final m = Message.fromJson({
       'id': 'm1',
