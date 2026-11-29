@@ -1162,12 +1162,19 @@ class _ComposerState extends ConsumerState<_Composer> {
                 children: [
                   for (final d in attachments)
                     InputChip(
-                      avatar: d.isDone
+                      avatar: d.status == 'failed'
+                          ? Icon(Icons.error_outline, size: 16, color: scheme.error)
+                          : d.isDone
                           ? Icon(modalityIcon(d.modality), size: 16)
                           : const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                       label: Text(
-                        d.isDone ? d.filename : '${d.filename} · ${pipelineLabels[d.status]}',
+                        d.status == 'failed'
+                            ? '${d.filename} · could not be processed'
+                            : d.isDone
+                            ? d.filename
+                            : '${d.filename} · ${pipelineLabels[d.status]}',
                         overflow: TextOverflow.ellipsis,
+                        style: d.status == 'failed' ? TextStyle(color: scheme.error) : null,
                       ),
                       tooltip: d.status == 'failed' ? d.error : 'Only searchable in this chat',
                       onPressed: () => context.go('/library/${d.id}'),
@@ -1176,7 +1183,31 @@ class _ComposerState extends ConsumerState<_Composer> {
                 ],
               ),
             ),
-          if (queued != null)
+          if (queued != null && chat!.queuedFailed.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Gap.sm),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, size: 18, color: scheme.error),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Could not process ${chat.queuedFailed.join(', ')}, so the message was not sent: '
+                      '"$queued"',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.textTheme.bodySmall?.copyWith(color: scheme.error),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => ref.read(chatProvider(id!).notifier).sendAnyway(),
+                    child: const Text('SEND ANYWAY'),
+                  ),
+                  TextButton(onPressed: () => _cancelQueued(id!), child: const Text('CANCEL')),
+                ],
+              ),
+            )
+          else if (queued != null)
             Padding(
               padding: const EdgeInsets.only(bottom: Gap.sm),
               child: Row(

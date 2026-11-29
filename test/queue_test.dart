@@ -137,6 +137,54 @@ void main() {
     expect(api.sent, isEmpty);
   });
 
+  test('a queued message whose attachment fails is held, not sent, until sent anyway', () async {
+    final (c, api) = await _setup();
+    final screenFiles = c.listen(attachmentsProvider('c1'), (_, _) {});
+    addTearDown(screenFiles.close);
+    await c.read(chatProvider('c1').future);
+    await c.read(attachmentsProvider('c1').future);
+
+    await c.read(chatProvider('c1').notifier).sendWhenReady('which song fits this picture?');
+    api.events.add(SseEvent('status', {'status': 'failed', 'error': 'The image could not be converted'}));
+    await api.events.close();
+    await _settle();
+
+    final s = c.read(chatProvider('c1')).value!;
+    expect(api.sent, isEmpty);
+    expect(s.queued, 'which song fits this picture?');
+    expect(s.queuedFor, isEmpty);
+    expect(s.queuedFailed, ['d1.mp3 (The image could not be converted)']);
+
+    await c.read(chatProvider('c1').notifier).sendAnyway();
+    expect(api.sent, ['which song fits this picture? | d1']);
+    expect(c.read(chatProvider('c1')).value?.queued, isNull);
+    expect(c.read(chatProvider('c1')).value?.queuedFailed, isEmpty);
+  });
+
+  test('an attachment that already failed holds the message at once; cancel hands it back', () async {
+    final (c, api) = await _setup();
+    api.attached = [
+      Document.fromJson({
+        'id': 'img',
+        'filename': 'DSCF0521.JPG',
+        'modality': 'image',
+        'scope': 'conversation',
+        'status': 'failed',
+        'error': 'The image could not be converted',
+        'createdAt': '2026-11-29T00:00:00Z',
+      }),
+    ];
+    await c.read(chatProvider('c1').future);
+    await c.read(attachmentsProvider('c1').future);
+
+    await c.read(chatProvider('c1').notifier).sendWhenReady('what is in this photo?');
+    expect(api.sent, isEmpty);
+    expect(c.read(chatProvider('c1')).value?.queuedFailed, ['DSCF0521.JPG (The image could not be converted)']);
+    expect(c.read(chatProvider('c1').notifier).cancelQueued(), 'what is in this photo?');
+    expect(c.read(chatProvider('c1')).value?.queuedFailed, isEmpty);
+    expect(api.sent, isEmpty);
+  });
+
   test('a message with no pending attachment is sent at once', () async {
     final (c, api) = await _setup();
     api.attached = [];

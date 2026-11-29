@@ -38,6 +38,7 @@ class ChatState {
     this.selectedId,
     this.queued,
     this.queuedFor = const [],
+    this.queuedFailed = const [],
     this.suggestions = const [],
     this.suggesting = false,
   });
@@ -54,6 +55,12 @@ class ChatState {
 
   /// Filenames [queued] is still waiting for.
   final List<String> queuedFor;
+
+  /// Files of [queued] that could not be processed ("name (error)"). The
+  /// message is then held, not sent: sent anyway, it reached the model with no
+  /// trace of the file, and a failed photo was answered with "you haven't
+  /// shared an image". The user sends it anyway or takes it back.
+  final List<String> queuedFailed;
 
   /// Follow-up questions offered after the latest answer (not saved).
   final List<String> suggestions;
@@ -76,6 +83,7 @@ class ChatState {
     String? selectedId,
     Object? queued = _keep,
     List<String>? queuedFor,
+    List<String>? queuedFailed,
     List<String>? suggestions,
     bool? suggesting,
   }) => ChatState(
@@ -84,6 +92,7 @@ class ChatState {
     selectedId: selectedId ?? this.selectedId,
     queued: identical(queued, _keep) ? this.queued : queued as String?,
     queuedFor: queuedFor ?? this.queuedFor,
+    queuedFailed: queuedFailed ?? this.queuedFailed,
     suggestions: suggestions ?? this.suggestions,
     suggesting: suggesting ?? this.suggesting,
   );
@@ -128,7 +137,8 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
   }
 
   /// Sends now, or, while an attachment sent with it is still processing, queues
-  /// the message and sends it when processing ends (ready or failed). The queue
+  /// the message and sends it when processing ends; held instead (see
+  /// [ChatState.queuedFailed]) when an attachment could not be processed. The queue
   /// lives here, not in the composer, so switching chats does not lose it and the
   /// file keeps being followed while another chat is open.
   Future<void> sendWhenReady(String text) async {
@@ -137,9 +147,13 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     if (s.sending || s.queued != null) return;
     // Not pendingAttachmentsProvider: it watches this provider (a cycle).
     final pending = pendingOf(ref.read(attachmentsProvider(conversationId)).value ?? const [], s.messages);
-    if (pending.every((d) => d.isDone)) return send(text, attachments: pending);
-
     _queuedIds = [for (final d in pending) d.id];
+    if (pending.every((d) => d.isDone)) {
+      if (_hold(text, pending)) return;
+      _queuedIds = const [];
+      return send(text, attachments: pending);
+    }
+
     _set(s.copyWith(queued: text, queuedFor: [for (final d in pending) if (!d.isDone) d.filename]));
     _queueSub?.close();
     // Listening (not reading) keeps the chat's autoDispose attachment list alive,
@@ -163,15 +177,39 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       _set(_current.copyWith(queuedFor: waiting));
       return;
     }
+    if (_hold(text, mine)) return;
     _clearQueue();
     unawaited(send(text, attachments: mine));
+  }
+
+  /// Holds [text] when any of [docs] could not be processed; whether it did.
+  bool _hold(String text, List<Document> docs) {
+    final failed = [
+      for (final d in docs)
+        if (d.status == 'failed') d.error.isEmpty ? d.filename : '${d.filename} (${d.error})',
+    ];
+    if (failed.isEmpty) return false;
+    _queueSub?.close();
+    _queueSub = null;
+    _set(_current.copyWith(queued: text, queuedFor: const [], queuedFailed: failed));
+    return true;
+  }
+
+  /// Sends a held message as it is; the model is told which file could not be read.
+  Future<void> sendAnyway() async {
+    final text = _current.queued;
+    if (text == null) return;
+    final docs = ref.read(attachmentsProvider(conversationId)).value ?? const <Document>[];
+    final mine = [for (final id in _queuedIds) ?docs.where((d) => d.id == id).firstOrNull];
+    _clearQueue();
+    await send(text, attachments: mine);
   }
 
   void _clearQueue() {
     _queueSub?.close();
     _queueSub = null;
     _queuedIds = const [];
-    _set(_current.copyWith(queued: null, queuedFor: const []));
+    _set(_current.copyWith(queued: null, queuedFor: const [], queuedFailed: const []));
   }
 
   /// Takes the queued message back (to put it in the input box).
