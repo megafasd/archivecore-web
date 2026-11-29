@@ -114,6 +114,44 @@ class DocumentTile extends ConsumerWidget {
 
     final hud = VisionHud.of(context);
     final scheme = Theme.of(context).colorScheme;
+    // On a phone the chip and two icon buttons left the name about ten
+    // characters: there the actions go behind a menu and the name may wrap.
+    final small = MediaQuery.sizeOf(context).width < Breakpoints.small;
+    final canReindex = doc.status == 'ready' || doc.status == 'failed';
+
+    Future<void> reindex() async {
+      try {
+        await ref.read(apiProvider).reindexDocument(doc.id);
+        ref.invalidate(libraryProvider);
+      } catch (e) {
+        if (context.mounted) showError(context, e);
+      }
+    }
+
+    Future<void> delete() async {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Delete ${doc.filename}?'),
+          content: const Text('Its chunks and vectors are removed too.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      try {
+        if (onDelete != null) {
+          onDelete!();
+        } else {
+          await ref.read(libraryProvider.notifier).delete(doc.id);
+        }
+      } catch (e) {
+        if (context.mounted) showError(context, e);
+      }
+    }
+
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -122,6 +160,7 @@ class DocumentTile extends ConsumerWidget {
         leading: Icon(modalityIcon(doc.modality), color: hud.accentText),
         title: Text(
           doc.filename,
+          maxLines: small ? 2 : 1,
           overflow: TextOverflow.ellipsis,
           style: hudLabel(size: 13, weight: FontWeight.w600, color: scheme.onSurface, spacing: 0),
         ),
@@ -131,46 +170,32 @@ class DocumentTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             StatusChip(doc),
-            if (doc.status == 'ready' || doc.status == 'failed')
-              IconButton(
-                tooltip: 'Reindex (picks up page numbers, OCR and better search)',
-                icon: const Icon(Icons.refresh),
-                onPressed: () async {
-                  try {
-                    await ref.read(apiProvider).reindexDocument(doc.id);
-                    ref.invalidate(libraryProvider);
-                  } catch (e) {
-                    if (context.mounted) showError(context, e);
-                  }
-                },
-              ),
-            IconButton(
-              tooltip: 'Delete',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () async {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (c) => AlertDialog(
-                    title: Text('Delete ${doc.filename}?'),
-                    content: const Text('Its chunks and vectors are removed too.'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
-                    ],
+            if (small)
+              PopupMenuButton<VoidCallback>(
+                tooltip: 'Actions',
+                icon: const Icon(Icons.more_vert),
+                onSelected: (action) => action(),
+                itemBuilder: (_) => [
+                  if (canReindex)
+                    PopupMenuItem(
+                      value: reindex,
+                      child: const ListTile(leading: Icon(Icons.refresh), title: Text('Reindex')),
+                    ),
+                  PopupMenuItem(
+                    value: delete,
+                    child: const ListTile(leading: Icon(Icons.delete_outline), title: Text('Delete')),
                   ),
-                );
-                if (ok != true) return;
-                try {
-                  if (onDelete != null) {
-                    onDelete!();
-                  } else {
-                    await ref.read(libraryProvider.notifier).delete(doc.id);
-                  }
-                } catch (e) {
-                  if (context.mounted) showError(context, e);
-                }
-              },
-            ),
+                ],
+              )
+            else ...[
+              if (canReindex)
+                IconButton(
+                  tooltip: 'Reindex (picks up page numbers, OCR and better search)',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: reindex,
+                ),
+              IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: delete),
+            ],
           ],
         ),
       ),

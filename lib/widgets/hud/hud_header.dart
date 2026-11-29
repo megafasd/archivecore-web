@@ -113,29 +113,38 @@ class HudHeader extends ConsumerWidget {
                             tooltip: 'Toggle matrix',
                             onPressed: onOpenMatrix,
                           ),
-                        HudPill(
-                          tooltip: 'Developer mode',
-                          icon: Icons.code,
-                          leading: Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: _Dot(on: settings.developerMode),
-                          ),
-                          label: iconsOnly ? null : 'Dev',
-                          onPressed: () {
-                            final on = !settings.developerMode;
-                            ref.read(settingsProvider.notifier).setDeveloperMode(on);
-                            showHudToast(context, on ? 'Developer mode: on' : 'Developer mode: off');
-                          },
-                        ),
-                        _ThemePill(small: iconsOnly),
-                        if (onChat && conversationId != null)
+                        // On a phone the row has room for four pills: the
+                        // rest go behind a menu instead of off the screen.
+                        if (small)
+                          _MoreMenu(
+                            developerMode: settings.developerMode,
+                            onToggleDeveloper: () => _toggleDeveloper(context, ref),
+                            onToggleTheme: () => _toggleTheme(context, ref),
+                            onPurge: onChat && conversationId != null
+                                ? () => _purge(context, ref, conversationId!)
+                                : null,
+                          )
+                        else ...[
                           HudPill(
-                            icon: Icons.delete_outline,
-                            label: iconsOnly ? null : 'Purge',
-                            tooltip: 'Delete this chat',
-                            hoverColor: scheme.error,
-                            onPressed: () => _purge(context, ref, conversationId!),
+                            tooltip: 'Developer mode',
+                            icon: Icons.code,
+                            leading: Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: _Dot(on: settings.developerMode),
+                            ),
+                            label: iconsOnly ? null : 'Dev',
+                            onPressed: () => _toggleDeveloper(context, ref),
                           ),
+                          _ThemePill(small: iconsOnly, onPressed: () => _toggleTheme(context, ref)),
+                          if (onChat && conversationId != null)
+                            HudPill(
+                              icon: Icons.delete_outline,
+                              label: iconsOnly ? null : 'Purge',
+                              tooltip: 'Delete this chat',
+                              hoverColor: scheme.error,
+                              onPressed: () => _purge(context, ref, conversationId!),
+                            ),
+                        ],
                       ],
                     ),
                   ],
@@ -152,6 +161,18 @@ class HudHeader extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  void _toggleDeveloper(BuildContext context, WidgetRef ref) {
+    final on = !ref.read(settingsProvider).developerMode;
+    ref.read(settingsProvider.notifier).setDeveloperMode(on);
+    showHudToast(context, on ? 'Developer mode: on' : 'Developer mode: off');
+  }
+
+  void _toggleTheme(BuildContext context, WidgetRef ref) {
+    final dark = ref.read(settingsProvider).themeMode == ThemeMode.dark;
+    ref.read(settingsProvider.notifier).setThemeMode(dark ? ThemeMode.light : ThemeMode.dark);
+    showHudToast(context, dark ? 'Mode: White Vision' : 'Mode: Vision');
   }
 
   Future<void> _purge(BuildContext context, WidgetRef ref, String id) async {
@@ -359,9 +380,55 @@ class _Dot extends StatelessWidget {
 }
 
 /// White Vision (light) / Vision (dark) switch with the mock's glowing dot.
+/// The phone header's overflow menu: developer mode, visual mode and (in a
+/// chat) Purge, which still asks for confirmation.
+class _MoreMenu extends StatelessWidget {
+  const _MoreMenu({
+    required this.developerMode,
+    required this.onToggleDeveloper,
+    required this.onToggleTheme,
+    required this.onPurge,
+  });
+  final bool developerMode;
+  final VoidCallback onToggleDeveloper;
+  final VoidCallback onToggleTheme;
+  final VoidCallback? onPurge;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return MenuAnchor(
+      menuChildren: [
+        MenuItemButton(
+          leadingIcon: Icon(developerMode ? Icons.check_box : Icons.check_box_outline_blank),
+          onPressed: onToggleDeveloper,
+          child: const Text('Developer mode'),
+        ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.contrast),
+          onPressed: onToggleTheme,
+          child: const Text('Switch visual mode'),
+        ),
+        if (onPurge != null)
+          MenuItemButton(
+            leadingIcon: Icon(Icons.delete_outline, color: scheme.error),
+            onPressed: onPurge,
+            child: Text('Purge this chat', style: TextStyle(color: scheme.error)),
+          ),
+      ],
+      builder: (context, controller, _) => HudPill(
+        icon: Icons.more_horiz,
+        tooltip: 'More',
+        onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+      ),
+    );
+  }
+}
+
 class _ThemePill extends ConsumerWidget {
-  const _ThemePill({required this.small});
+  const _ThemePill({required this.small, required this.onPressed});
   final bool small;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -388,10 +455,7 @@ class _ThemePill extends ConsumerWidget {
       leading: dot,
       label: small ? null : (dark ? 'Vision' : 'White Vision'),
       borderColor: dark ? Mock.crimson.withValues(alpha: 0.7) : null,
-      onPressed: () {
-        ref.read(settingsProvider.notifier).setThemeMode(dark ? ThemeMode.light : ThemeMode.dark);
-        showHudToast(context, dark ? 'Mode: White Vision' : 'Mode: Vision');
-      },
+      onPressed: onPressed,
     );
   }
 }
