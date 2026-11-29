@@ -16,22 +16,20 @@ List<Document> recentFragments({required List<Document> attached, required List<
 /// Lowercase words only, so "Summarize band.mp3" matches "summarize band mp3".
 String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
 
-/// Starter prompts built from what has been shared (no model call). The first one
-/// exercises the inventory route. Anything in [asked] (this chat's questions so
-/// far) is left out, so a chat never offers back what it already asked; with
-/// [askedInventory], "What have I shared?" is left out too.
+/// Starter prompts built from what has been shared (no model call), about the
+/// items' content, never about the archive list itself. Anything in [asked] (this
+/// chat's questions so far) is left out, so a chat never offers back what it
+/// already asked.
 List<String> starterPrompts({
   required List<Document> attached,
   required List<Document> library,
   required Personality personality,
   List<String> asked = const [],
-  bool askedInventory = false,
 }) {
   final items = recentFragments(attached: attached, library: library, max: 2);
   final all = items.isEmpty
       ? ['What can you help me with?', personality.starter]
       : [
-          if (!askedInventory) 'What have I shared?',
           'Summarize ${items[0].filename}',
           if (items.length > 1) 'What are the key points of ${items[1].filename}?',
           personality.starter,

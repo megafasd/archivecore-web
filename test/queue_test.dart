@@ -203,9 +203,19 @@ void main() {
         library: [_doc('policy', scope: 'library', day: 5)],
         personality: Personality.vision,
         asked: ['summarize SONG.mp3', '  What connects these items  '],
-        askedInventory: true,
       );
       expect(out, ['What are the key points of policy.mp3?']);
+    });
+
+    test('never asks about the archive list', () {
+      for (final p in Personality.values) {
+        final out = starterPrompts(
+          attached: [_doc('song', day: 2)],
+          library: [_doc('policy', scope: 'library', day: 5)],
+          personality: p,
+        );
+        expect(out, isNot(contains('What have I shared?')));
+      }
     });
 
     test('is empty when everything was asked', () {
@@ -227,7 +237,6 @@ void main() {
         personality: Personality.vision,
       );
       expect(out, [
-        'What have I shared?',
         'Summarize song.mp3',
         'What are the key points of policy.mp3?',
         Personality.vision.starter,
@@ -247,7 +256,7 @@ void main() {
         library: [_doc('policy', scope: 'library')],
         personality: Personality.neutral,
       );
-      expect(out, ['What have I shared?', 'Summarize policy.mp3', Personality.neutral.starter]);
+      expect(out, ['Summarize policy.mp3', Personality.neutral.starter]);
     });
   });
 }

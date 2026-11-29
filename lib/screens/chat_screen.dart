@@ -830,7 +830,6 @@ class _QuickPrompts extends ConsumerWidget {
             library: ref.watch(libraryProvider).value ?? const [],
             personality: ref.watch(settingsProvider.select((s) => s.personality)),
             asked: [for (final m in messages) if (m.isUser) m.content],
-            askedInventory: messages.any((m) => m.retrieval?.route == 'inventory'),
           );
     if (!suggesting && prompts.isEmpty) return const SizedBox.shrink();
 
