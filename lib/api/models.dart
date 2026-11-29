@@ -3,6 +3,10 @@ library;
 
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
 double _double(Object? v) => (v as num?)?.toDouble() ?? 0;
+/// Longest message the business layer accepts (its MAX_MESSAGE_CHARS).
+const maxMessageChars = 8000;
+
+List<int> _ints(Object? v) => [for (final n in (v as List?) ?? const []) (n as num).toInt()];
 
 const terminalStatuses = {'ready', 'failed'};
 
@@ -159,6 +163,7 @@ class Citation {
     required this.snippet,
     required this.hasFrame,
     required this.cited,
+    this.page = 0,
   });
 
   final int n;
@@ -175,6 +180,9 @@ class Citation {
   /// True when the answer text references [n].
   final bool cited;
 
+  /// 1-based PDF page; 0 when not paged (and on answers saved before pages existed).
+  final int page;
+
   factory Citation.fromJson(Map<String, dynamic> j) => Citation(
     n: _int(j['n']),
     chunkId: j['chunkId'] as String,
@@ -187,6 +195,7 @@ class Citation {
     snippet: j['snippet'] as String? ?? '',
     hasFrame: j['hasFrame'] as bool? ?? false,
     cited: j['cited'] as bool? ?? false,
+    page: _int(j['page']),
   );
 }
 
@@ -208,6 +217,10 @@ class RetrievalHit {
     required this.n,
     this.focus = false,
     required this.reason,
+    this.rerankScore,
+    this.keptBy,
+    this.overridden = false,
+    this.page = 0,
   });
 
   final String chunkId;
@@ -231,6 +244,18 @@ class RetrievalHit {
   /// used | below-threshold | over-budget
   final String reason;
 
+  /// Cross-encoder relevance (0..1); null when the hits were not reranked.
+  final double? rerankScore;
+
+  /// Why it counted as relevant: focus | rerank | similarity | keyword; null when it did not.
+  final String? keptBy;
+
+  /// This chat reads a correction into it (an override of a library item).
+  final bool overridden;
+
+  /// 1-based PDF page; 0 when not paged.
+  final int page;
+
   bool get used => reason == 'used';
 
   factory RetrievalHit.fromJson(Map<String, dynamic> j) => RetrievalHit(
@@ -250,6 +275,10 @@ class RetrievalHit {
     n: (j['n'] as num?)?.toInt(),
     focus: j['focus'] as bool? ?? false,
     reason: j['reason'] as String,
+    rerankScore: (j['rerankScore'] as num?)?.toDouble(),
+    keptBy: j['keptBy'] as String?,
+    overridden: j['overridden'] as bool? ?? false,
+    page: _int(j['page']),
   );
 
   /// Historical messages only keep their citations; show them as used hits.
@@ -269,6 +298,7 @@ class RetrievalHit {
     hasFrame: c.hasFrame,
     n: c.n,
     reason: 'used',
+    page: c.page,
   );
 }
 
@@ -300,6 +330,7 @@ class Retrieval {
     required this.hits,
     required this.estimatedPromptTokens,
     required this.historyTurns,
+    this.rerankThreshold,
   });
 
   /// Which retriever answered: content (hybrid search), inventory (structured
@@ -309,7 +340,12 @@ class Retrieval {
   /// Inventory route: the items the lookup returned.
   final List<InventoryEntry> items;
   final String query;
+
+  /// Cosine cutoff, used when the hits were not reranked.
   final double threshold;
+
+  /// Reranker cutoff, or null when the hits were not reranked (off or unavailable).
+  final double? rerankThreshold;
   final List<RetrievalHit> hits;
   final int estimatedPromptTokens;
   final int historyTurns;
@@ -321,6 +357,7 @@ class Retrieval {
         .toList(),
     query: j['query'] as String,
     threshold: _double(j['threshold']),
+    rerankThreshold: (j['rerankThreshold'] as num?)?.toDouble(),
     hits: (j['hits'] as List)
         .map((h) => RetrievalHit.fromJson(h as Map<String, dynamic>))
         .toList(),
@@ -461,6 +498,8 @@ class CorrectionEdit {
     required this.context,
     required this.occurrences,
     this.confident = false,
+    this.starts = const [],
+    this.scope = 'conversation',
   });
 
   final String chunkId;
@@ -477,12 +516,21 @@ class CorrectionEdit {
   /// The chunk text around the change.
   final String context;
 
-  /// How many times [before] appears in the chunk (all are replaced).
+  /// How many times [before] appears in the chunk (only the matched ones, [starts], change).
   final int occurrences;
 
   /// The matched words are the ones the user called wrong (not just a similar
   /// line): Normal mode may apply it without asking.
   final bool confident;
+
+  /// Character offsets of the matched occurrences: only these change.
+  final List<int> starts;
+
+  /// library: becomes an override for this chat only (other chats keep the
+  /// original); conversation: this chat's own attachment, edited.
+  final String scope;
+
+  bool get isLibrary => scope == 'library';
 
   factory CorrectionEdit.fromJson(Map<String, dynamic> j) => CorrectionEdit(
     chunkId: j['chunkId'] as String,
@@ -496,6 +544,8 @@ class CorrectionEdit {
     context: j['context'] as String? ?? '',
     occurrences: _int(j['occurrences']),
     confident: j['confident'] as bool? ?? false,
+    starts: _ints(j['starts']),
+    scope: j['scope'] as String? ?? 'conversation',
   );
 }
 
@@ -569,11 +619,49 @@ String stripCitations(String text, {bool streaming = false}) {
   return streaming ? out.replaceFirst(_partialCitation, '') : out;
 }
 
+/// One applied edit, with what is needed to undo it exactly.
+class AppliedEdit {
+  AppliedEdit({
+    required this.kind,
+    required this.chunkId,
+    required this.documentId,
+    required this.before,
+    required this.after,
+    this.starts = const [],
+    this.overrideId,
+  });
+
+  /// edit: this chat's attachment was changed (undo: put [before] back at
+  /// [starts]); override: a library item is read differently in this chat
+  /// only (undo: delete override [overrideId]).
+  final String kind;
+  final String chunkId;
+  final String documentId;
+  final String before;
+  final String after;
+
+  /// edit: where each replacement now starts; empty when not exact.
+  final List<int> starts;
+  final String? overrideId;
+
+  bool get isOverride => kind == 'override';
+
+  factory AppliedEdit.fromJson(Map<String, dynamic> e) => AppliedEdit(
+    kind: e['kind'] as String? ?? 'edit',
+    chunkId: e['chunkId'] as String,
+    documentId: e['documentId'] as String,
+    before: e['before'] as String,
+    after: e['after'] as String,
+    starts: _ints(e['starts']),
+    overrideId: e['overrideId'] as String?,
+  );
+}
+
 /// A correction applied without asking (Normal mode), with what is needed to undo it.
 class AppliedCorrection {
   AppliedCorrection({required this.edits, this.note});
 
-  final List<({String chunkId, String documentId, String before, String after})> edits;
+  final List<AppliedEdit> edits;
 
   /// The note before and after the stated fact was added.
   final ({String documentId, String previous, String text})? note;
@@ -585,12 +673,7 @@ class AppliedCorrection {
     return AppliedCorrection(
       edits: [
         for (final e in (j['edits'] as List? ?? const []).cast<Map<String, dynamic>>())
-          (
-            chunkId: e['chunkId'] as String,
-            documentId: e['documentId'] as String,
-            before: e['before'] as String,
-            after: e['after'] as String,
-          ),
+          AppliedEdit.fromJson(e),
       ],
       note: n == null
           ? null

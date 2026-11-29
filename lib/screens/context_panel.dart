@@ -62,7 +62,8 @@ class ContextPanel extends ConsumerWidget {
         SelectableText(r.query, style: t.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic)),
         const SizedBox(height: 4),
         Text(
-          'Similarity threshold ${r.threshold.toStringAsFixed(2)} · ${r.historyTurns} history turn(s) in prompt',
+          '${r.rerankThreshold != null ? 'Reranked: score threshold ${r.rerankThreshold!.toStringAsFixed(2)}' : 'Similarity threshold ${r.threshold.toStringAsFixed(2)} (or a top full-text match)'}'
+          ' · ${r.historyTurns} history turn(s) in prompt',
           style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.outline),
         ),
         const SizedBox(height: 12),
@@ -215,6 +216,7 @@ class _HitCard extends StatelessWidget {
     final scheme = t.colorScheme;
     final (label, color) = switch (hit.reason) {
       'used' when hit.focus => ('in prompt [${hit.n}] · from the file you sent', scheme.primary),
+      'used' when hit.keptBy == 'keyword' => ('in prompt [${hit.n}] · exact words match', scheme.primary),
       'used' => ('in prompt [${hit.n}]', scheme.primary),
       'over-budget' => ('over token budget', scheme.tertiary),
       _ => ('below threshold', scheme.outline),
@@ -251,13 +253,17 @@ class _HitCard extends StatelessWidget {
                   const Spacer(),
                   if (hit.startMs >= 0)
                     Text('${formatMs(hit.startMs)}–${formatMs(hit.endMs)}', style: t.textTheme.labelSmall),
+                  if (hit.page > 0) Text('p. ${hit.page}', style: t.textTheme.labelSmall),
                 ]),
                 if (hit.vectorRank > 0 || hit.textRank > 0) ...[
                   const SizedBox(height: 4),
                   Text(
                     'vector #${hit.vectorRank == 0 ? '–' : hit.vectorRank} · '
                     'full-text #${hit.textRank == 0 ? '–' : hit.textRank} · '
-                    'RRF ${hit.rrfScore.toStringAsFixed(4)} · ~${hit.tokenCount} tokens',
+                    'RRF ${hit.rrfScore.toStringAsFixed(4)}'
+                    '${hit.rerankScore != null ? ' · rerank ${hit.rerankScore!.toStringAsFixed(2)}' : ''}'
+                    ' · ~${hit.tokenCount} tokens'
+                    '${hit.overridden ? ' · corrected in this chat' : ''}',
                     style: t.textTheme.labelSmall?.copyWith(color: scheme.outline),
                   ),
                 ],

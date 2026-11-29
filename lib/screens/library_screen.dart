@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../api/api_client.dart';
 import '../api/models.dart';
 import '../state/documents.dart';
 import '../theme/app_theme.dart';
@@ -130,6 +131,19 @@ class DocumentTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             StatusChip(doc),
+            if (doc.status == 'ready' || doc.status == 'failed')
+              IconButton(
+                tooltip: 'Reindex (picks up page numbers, OCR and better search)',
+                icon: const Icon(Icons.refresh),
+                onPressed: () async {
+                  try {
+                    await ref.read(apiProvider).reindexDocument(doc.id);
+                    ref.invalidate(libraryProvider);
+                  } catch (e) {
+                    if (context.mounted) showError(context, e);
+                  }
+                },
+              ),
             IconButton(
               tooltip: 'Delete',
               icon: const Icon(Icons.delete_outline),

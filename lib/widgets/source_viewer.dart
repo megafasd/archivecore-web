@@ -44,6 +44,7 @@ class _SourceDialog extends ConsumerWidget {
                   Expanded(child: Text(hit.filename, style: t.textTheme.titleMedium, overflow: TextOverflow.ellipsis)),
                   if (hit.startMs >= 0)
                     Chip(label: Text('${formatMs(hit.startMs)} – ${formatMs(hit.endMs)}')),
+                  if (hit.page > 0) Chip(label: Text('p. ${hit.page}')),
                   IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
                 ],
               ),
@@ -78,11 +79,19 @@ class _SourceDialog extends ConsumerWidget {
                 MediaPlayer(documentId: hit.documentId, isVideo: hit.modality == 'video', startMs: hit.startMs),
               if (hit.hasFrame) ...[
                 const SizedBox(height: 12),
-                Text('Keyframe sent to the vision model', style: t.textTheme.labelMedium),
+                Text(
+                  hit.modality == 'image' ? 'The image (sent to the vision model)' : 'Keyframe sent to the vision model',
+                  style: t.textTheme.labelMedium,
+                ),
                 const SizedBox(height: 4),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.network('$apiBase/frames/${hit.chunkId}', height: 180, fit: BoxFit.contain),
+                  child: Image.network(
+                    '$apiBase/frames/${hit.chunkId}',
+                    // An image item is the whole source, so it gets more room than a keyframe.
+                    height: hit.modality == 'image' ? 320 : 180,
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ],
               const SizedBox(height: 12),

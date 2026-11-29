@@ -586,13 +586,20 @@ class MessageBubble extends ConsumerWidget {
           padding: const EdgeInsets.only(top: Gap.sm),
           child: Text(message.error!, style: TextStyle(color: scheme.error)),
         ),
-      if (!message.streaming && (message.correction != null || message.appliedCorrection != null))
+      if (conversationId != null &&
+          !message.streaming &&
+          (message.correction != null || message.appliedCorrection != null))
         dev
             ? (message.correction == null
                   ? const SizedBox.shrink()
-                  : CorrectionCard(message.correction!, applied: message.appliedCorrection))
+                  : CorrectionCard(
+                      message.correction!,
+                      applied: message.appliedCorrection,
+                      conversationId: conversationId!,
+                    ))
             : NormalCorrection(
                 message: message,
+                conversationId: conversationId!,
                 // The server applies a confident correction right after the answer;
                 // until the stream ends, wait for it instead of asking.
                 pending: conversationId != null &&
@@ -1137,6 +1144,11 @@ class _ComposerState extends ConsumerState<_Composer> {
                     autofocus: true,
                     minLines: 1,
                     maxLines: 5,
+                    // The server's limit (MAX_MESSAGE_CHARS); longer would not fit the prompt.
+                    maxLength: maxMessageChars,
+                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                    buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
+                        currentLength > maxMessageChars - 500 ? Text('$currentLength / $maxLength') : null,
                     style: const TextStyle(fontSize: 14, height: 1.4),
                     decoration: InputDecoration(
                       hintText: personality.placeholder,

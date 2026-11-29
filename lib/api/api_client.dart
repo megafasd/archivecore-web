@@ -96,11 +96,44 @@ class ApiClient {
   Future<Chunk> updateChunk(String id, String content) async =>
       Chunk.fromJson(await _send('PATCH', '/chunks/$id', {'content': content}) as Map<String, dynamic>);
 
-  /// Applies a correction confirmed in chat: replaces [before] with [after] in
-  /// the chunk's current text. 409 when [before] is no longer there.
-  Future<Chunk> replaceInChunk(String id, String before, String after) async => Chunk.fromJson(
-    await _send('POST', '/chunks/$id/replace', {'before': before, 'after': after}) as Map<String, dynamic>,
-  );
+  /// Applies a correction to this chat's attachment: replaces [before] with
+  /// [after] at exactly [starts] (without them, [before] must occur once).
+  /// Returns where the replacements now start, for an exact undo. 409 when the
+  /// text is gone, ambiguous, or the chunk changed meanwhile.
+  Future<({Chunk chunk, List<int> starts})> replaceInChunk(
+    String id,
+    String before,
+    String after, {
+    List<int> starts = const [],
+  }) async {
+    final j = await _send('POST', '/chunks/$id/replace', {
+      'before': before,
+      'after': after,
+      if (starts.isNotEmpty) 'starts': starts,
+    }) as Map<String, dynamic>;
+    return (
+      chunk: Chunk.fromJson(j),
+      starts: [for (final n in (j['starts'] as List?) ?? const []) (n as num).toInt()],
+    );
+  }
+
+  /// A correction to a library chunk that only this conversation reads in
+  /// (the shared chunk is unchanged). Returns the override's id, for undo.
+  Future<String> createOverride(String conversationId, String chunkId, String before, String after) async {
+    final j = await _send('POST', '/conversations/$conversationId/overrides', {
+      'chunkId': chunkId,
+      'before': before,
+      'after': after,
+    }) as Map<String, dynamic>;
+    return j['id'] as String;
+  }
+
+  Future<void> deleteOverride(String conversationId, String overrideId) =>
+      _send('DELETE', '/conversations/$conversationId/overrides/$overrideId');
+
+  /// Runs ingestion again on a stored document (page numbers, OCR, how it is embedded).
+  Future<Document> reindexDocument(String id) async =>
+      Document.fromJson(await _send('POST', '/documents/$id/reindex') as Map<String, dynamic>);
 
   Future<Document> uploadToLibrary(UploadSource file) => _upload('/documents', file);
 

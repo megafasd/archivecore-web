@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
+import '../api/corrections.dart';
 import '../api/models.dart';
 import '../state/documents.dart';
 import 'chunk_edit.dart';
@@ -12,8 +13,11 @@ enum _Status { pending, saving, saved, dismissed, failed }
 /// Shown under an answer when the user's message corrected a transcript or
 /// stated a fact about a file. Nothing changes until the user confirms here.
 class CorrectionCard extends ConsumerStatefulWidget {
-  const CorrectionCard(this.correction, {super.key, this.applied});
+  const CorrectionCard(this.correction, {super.key, this.applied, required this.conversationId});
   final Correction correction;
+
+  /// Where a library edit's override belongs.
+  final String conversationId;
 
   /// Already applied without asking (answer sent in Normal mode): shown as saved.
   final AppliedCorrection? applied;
@@ -43,7 +47,7 @@ class _CorrectionCardState extends ConsumerState<CorrectionCard> with AutomaticK
     final e = c.edits[i];
     setState(() => _edits[i] = _Status.saving);
     try {
-      await ref.read(apiProvider).replaceInChunk(e.chunkId, e.before, e.after);
+      await applyEdit(ref.read(apiProvider), widget.conversationId, e);
       ref.invalidate(chunksProvider(e.documentId));
       if (mounted) setState(() => _edits[i] = _Status.saved);
     } catch (err) {
@@ -204,7 +208,9 @@ class _EditRow extends StatelessWidget {
             Flexible(
               child: Text(
                 '${edit.filename}${edit.startMs >= 0 ? ' @ ${formatMs(edit.startMs)}–${formatMs(edit.endMs)}' : ''}'
-                '${edit.occurrences > 1 ? ' · ${edit.occurrences} times in this section' : ''}',
+                '${edit.starts.length > 1 ? ' · ${edit.starts.length} places in this section' : ''}'
+                // A library item is shared by every chat: the fix stays in this one.
+                '${edit.isLibrary ? ' · library: this chat only' : ''}',
                 style: t.textTheme.labelMedium?.copyWith(color: scheme.outline),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -219,7 +225,7 @@ class _EditRow extends StatelessWidget {
           _Actions(
             status: status,
             error: error,
-            saveLabel: 'Save correction',
+            saveLabel: edit.isLibrary ? 'Use in this chat' : 'Save correction',
             onSave: onSave,
             onDismiss: onDismiss,
           ),

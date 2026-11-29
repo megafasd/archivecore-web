@@ -146,7 +146,16 @@ void main() {
       ],
     );
     final applied = AppliedCorrection(
-      edits: [(chunkId: 'k1', documentId: 'd1', before: "don't wanna touch the color", after: "don't wanna touch the cover")],
+      edits: [
+        AppliedEdit(
+          kind: 'edit',
+          chunkId: 'k1',
+          documentId: 'd1',
+          before: "don't wanna touch the color",
+          after: "don't wanna touch the cover",
+          starts: [12],
+        ),
+      ],
     );
 
     testWidgets('Normal mode: applied without asking, no inner workings', (tester) async {

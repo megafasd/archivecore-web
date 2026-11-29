@@ -6,6 +6,7 @@ import '../theme/tokens.dart';
 IconData modalityIcon(String modality) => switch (modality) {
   'audio' => Icons.graphic_eq,
   'video' => Icons.movie_outlined,
+  'image' => Icons.image_outlined,
   _ => Icons.description_outlined,
 };
 
@@ -13,7 +14,8 @@ const pipelineLabels = {
   'queued': 'Queued',
   'extracting': 'Extracting',
   'transcribing': 'Transcribing',
-  'captioning': 'Captioning frames',
+  // Video keyframes, image items, and scanned PDF pages (OCR).
+  'captioning': 'Reading pictures',
   'analyzing': 'Analyzing tone',
   'embedding': 'Embedding',
   'ready': 'Ready',

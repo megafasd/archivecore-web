@@ -11,6 +11,7 @@ const uploadExtensions = [
   'txt', 'md', 'markdown', 'pdf', //
   'mp3', 'wav', 'm4a', 'ogg', 'flac', 'aac',
   'mp4', 'mov', 'mkv', 'webm', 'avi',
+  'png', 'jpg', 'jpeg', 'webp',
 ];
 
 /// Opens the browser's file picker; returns an empty list when cancelled.
@@ -72,7 +73,7 @@ class _UploadDropZoneState extends State<UploadDropZone> {
               Text('DROP FILES HERE OR CLICK TO BROWSE', style: hudTitle(size: 12, color: scheme.onSurface)),
               const SizedBox(height: 4),
               Text(
-                'Text (.txt .md .pdf) · Audio (.mp3 .wav .m4a …) · Video (.mp4 .mov .webm …)',
+                'Text (.txt .md .pdf) · Audio (.mp3 .wav .m4a …) · Video (.mp4 .mov .webm …) · Images (.png .jpg .webp)',
                 style: hudLabel(size: 11, color: scheme.onSurfaceVariant, spacing: 0.2),
                 textAlign: TextAlign.center,
               ),

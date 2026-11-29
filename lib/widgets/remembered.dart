@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
+import '../api/corrections.dart';
 import '../api/models.dart';
 import '../state/documents.dart';
 import '../theme/app_theme.dart';
@@ -16,9 +17,12 @@ import 'chunk_edit.dart';
 /// - [pending]: the server may still apply it (the answer just finished), so
 ///   nothing is shown yet.
 class NormalCorrection extends ConsumerStatefulWidget {
-  const NormalCorrection({super.key, required this.message, this.pending = false});
+  const NormalCorrection({super.key, required this.message, required this.conversationId, this.pending = false});
   final Message message;
   final bool pending;
+
+  /// Where a library edit's override belongs.
+  final String conversationId;
 
   @override
   ConsumerState<NormalCorrection> createState() => _NormalCorrectionState();
@@ -55,13 +59,12 @@ class _NormalCorrectionState extends ConsumerState<NormalCorrection> with Automa
     final c = widget.message.correction!;
     final api = ref.read(apiProvider);
     setState(() => _step = _Step.applying);
-    final edits = <({String chunkId, String documentId, String before, String after})>[];
+    final edits = <AppliedEdit>[];
     ({String documentId, String previous, String text})? note;
     try {
       for (final e in c.edits) {
         try {
-          await api.replaceInChunk(e.chunkId, e.before, e.after);
-          edits.add((chunkId: e.chunkId, documentId: e.documentId, before: e.before, after: e.after));
+          edits.add(await applyEdit(api, widget.conversationId, e));
         } on ApiException catch (err) {
           if (err.status != 409) rethrow; // 409: that wording is already gone
         }
@@ -88,10 +91,9 @@ class _NormalCorrectionState extends ConsumerState<NormalCorrection> with Automa
     }
   }
 
-  /// Puts the old wording and note back. If the corrected wording already
-  /// appeared elsewhere in a chunk before the change, that occurrence changes
-  /// back too (the database keeps no copy of the original text); the chunk
-  /// inspector in Developer mode can fix such a case by hand.
+  /// Puts the old wording and note back: a library item's override is
+  /// deleted, and an attachment gets the old words back at exactly the
+  /// occurrences that were changed.
   Future<void> _undo() async {
     final a = _applied;
     if (a == null) return;
@@ -99,11 +101,7 @@ class _NormalCorrectionState extends ConsumerState<NormalCorrection> with Automa
     setState(() => _step = _Step.undoing);
     try {
       for (final e in a.edits) {
-        try {
-          await api.replaceInChunk(e.chunkId, e.after, e.before);
-        } on ApiException catch (err) {
-          if (err.status != 409) rethrow; // already changed back or edited since
-        }
+        await undoEdit(api, widget.conversationId, e);
       }
       if (a.note != null) await api.updateNote(a.note!.documentId, a.note!.previous);
       _refresh([...a.edits.map((e) => e.documentId), ?a.note?.documentId]);
