@@ -56,6 +56,13 @@ void main() {
     expect(m.attachments, isEmpty);
   });
 
+  test('Message parses the personality that wrote it', () {
+    final m = Message.fromJson({'id': 'm5', 'role': 'assistant', 'content': 'a', 'personality': 'edith'});
+    expect(m.personality, 'edith');
+    expect(m.copyWith(content: 'b').personality, 'edith');
+    expect(Message.fromJson({'id': 'm6', 'role': 'user', 'content': 'q'}).personality, isNull);
+  });
+
   test('Message parses createdAt and keeps it through copyWith', () {
     final m = Message.fromJson({
       'id': 'm3',

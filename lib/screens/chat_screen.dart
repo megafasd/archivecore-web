@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api/models.dart';
+import '../models/personality.dart';
 import '../state/chat.dart';
 import '../state/documents.dart';
 import '../state/settings.dart';
@@ -552,7 +553,8 @@ class MessageBubble extends ConsumerWidget {
 
     final settings = ref.watch(settingsProvider);
     final dev = settings.developerMode && interactive;
-    final personality = settings.personality;
+    // Who wrote this answer; only the local greeting follows the current setting.
+    final personality = message.personality == null ? settings.personality : Personality.fromId(message.personality);
 
     // Developer mode: [n] markers become tappable links that open the source.
     // Normal mode: the markers are hidden; the stored message keeps them.

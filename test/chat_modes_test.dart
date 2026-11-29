@@ -37,8 +37,13 @@ final _answer = Message(
   ],
 );
 
-Future<void> _pump(WidgetTester tester, {required bool developerMode}) async {
-  SharedPreferences.setMockInitialValues({'developerMode': developerMode});
+Future<void> _pump(
+  WidgetTester tester, {
+  required bool developerMode,
+  Message? message,
+  String personality = 'neutral',
+}) async {
+  SharedPreferences.setMockInitialValues({'developerMode': developerMode, 'personality': personality});
   final prefs = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
@@ -48,7 +53,7 @@ Future<void> _pump(WidgetTester tester, {required bool developerMode}) async {
       ],
       child: MaterialApp(
         theme: AppTheme.light,
-        home: Scaffold(body: MessageBubble(conversationId: 'conv', message: _answer)),
+        home: Scaffold(body: MessageBubble(conversationId: 'conv', message: message ?? _answer)),
       ),
     ),
   );
@@ -84,5 +89,21 @@ void main() {
     expect(find.text('[1] q3_kickoff-call.mp4 @ 0:05'), findsOneWidget);
     expect(find.text('References'), findsNothing);
     expect(_allText(tester), contains('[1]'));
+  });
+
+  testWidgets('an answer keeps the personality that wrote it after a switch', (tester) async {
+    await _pump(
+      tester,
+      developerMode: false,
+      personality: 'vision',
+      message: _answer.copyWith(personality: 'ultron'),
+    );
+    expect(find.text('ULTRON'), findsOneWidget);
+    expect(find.text('VISION'), findsNothing);
+  });
+
+  testWidgets('an answer without a stored personality follows the current one', (tester) async {
+    await _pump(tester, developerMode: false, personality: 'vision');
+    expect(find.text('VISION'), findsOneWidget);
   });
 }

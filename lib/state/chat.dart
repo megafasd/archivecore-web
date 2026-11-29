@@ -72,6 +72,8 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
     final s = state.value ?? const ChatState();
     if (s.sending) return;
     final isFirst = s.messages.isEmpty;
+    // The answer keeps this personality even if the user switches mid-stream.
+    final personality = ref.read(settingsProvider).personality.id;
     final now = DateTime.now().microsecondsSinceEpoch;
     final user = Message(
       id: 'local-user-$now',
@@ -86,6 +88,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
       content: '',
       streaming: true,
       createdAt: DateTime.now(),
+      personality: personality,
     );
     var messages = [...s.messages, user, answer];
 
@@ -103,7 +106,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
         conversationId,
         text,
         attachmentIds: [for (final d in attachments) d.id],
-        personality: ref.read(settingsProvider).personality.id,
+        personality: personality,
       );
       await for (final e in stream) {
         switch (e.event) {
@@ -128,6 +131,7 @@ class ChatNotifier extends AsyncNotifier<ChatState> {
               correction: answer.correction,
               streaming: false,
               createdAt: saved.createdAt,
+              personality: saved.personality,
             );
           case 'error':
             answer = answer.copyWith(streaming: false, error: e.data['message'] as String?);

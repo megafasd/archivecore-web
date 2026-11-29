@@ -331,6 +331,7 @@ class Message {
     this.streaming = false,
     this.error,
     this.createdAt,
+    this.personality,
   });
 
   final String id;
@@ -356,6 +357,10 @@ class Message {
   /// When the message was saved; local while streaming.
   final DateTime? createdAt;
 
+  /// Id of the personality that wrote an answer (null when unknown, e.g. the
+  /// local greeting). Older answers come back as 'neutral'.
+  final String? personality;
+
   bool get isUser => role == 'user';
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
@@ -371,6 +376,7 @@ class Message {
     promptTokens: _int(j['promptTokens']),
     completionTokens: _int(j['completionTokens']),
     createdAt: j['createdAt'] == null ? null : DateTime.tryParse(j['createdAt'] as String)?.toLocal(),
+    personality: j['personality'] as String?,
   );
 
   Message copyWith({
@@ -385,6 +391,7 @@ class Message {
     bool? streaming,
     String? error,
     DateTime? createdAt,
+    String? personality,
   }) => Message(
     id: id ?? this.id,
     role: role,
@@ -399,6 +406,7 @@ class Message {
     streaming: streaming ?? this.streaming,
     error: error ?? this.error,
     createdAt: createdAt ?? this.createdAt,
+    personality: personality ?? this.personality,
   );
 }
 
