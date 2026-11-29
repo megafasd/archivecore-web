@@ -23,6 +23,16 @@ LinkState linkState(AsyncValue<Health> health) => switch (health) {
   _ => LinkState.checking,
 };
 
+/// The header's archive readout. It counts what the library page counts, and
+/// says how many are ready only when that differs, which means something is
+/// still processing or failed: "10 ITEMS", "9/10 READY".
+String archiveCount(List<Document> docs) {
+  final total = docs.length;
+  final ready = docs.where((d) => d.status == 'ready').length;
+  if (ready == total) return '$total ITEM${total == 1 ? '' : 'S'}';
+  return '$ready/$total READY';
+}
+
 /// The sticky top bar: emblem, title, live readouts and the pill buttons.
 class HudHeader extends ConsumerWidget {
   const HudHeader({
@@ -50,6 +60,11 @@ class HudHeader extends ConsumerWidget {
     final iconsOnly = width < 1180;
     final onChat = location.startsWith('/chat');
     final onLibrary = location.startsWith('/library');
+    // Purge needs a chat that exists: on one that could not be loaded (deleted,
+    // a wrong link) it could only fail. Same provider as the chat panel's.
+    final id = conversationId;
+    final chat = onChat && id != null ? ref.watch(chatProvider(id)) : null;
+    final canPurge = chat != null && !(chat.hasError && !chat.hasValue);
 
     return Container(
       decoration: BoxDecoration(
@@ -120,7 +135,7 @@ class HudHeader extends ConsumerWidget {
                             developerMode: settings.developerMode,
                             onToggleDeveloper: () => _toggleDeveloper(context, ref),
                             onToggleTheme: () => _toggleTheme(context, ref),
-                            onPurge: onChat && conversationId != null
+                            onPurge: canPurge
                                 ? () => _purge(context, ref, conversationId!)
                                 : null,
                           )
@@ -136,7 +151,7 @@ class HudHeader extends ConsumerWidget {
                             onPressed: () => _toggleDeveloper(context, ref),
                           ),
                           _ThemePill(small: iconsOnly, onPressed: () => _toggleTheme(context, ref)),
-                          if (onChat && conversationId != null)
+                          if (canPurge)
                             HudPill(
                               icon: Icons.delete_outline,
                               label: iconsOnly ? null : 'Purge',
@@ -279,7 +294,7 @@ class _Telemetry extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final health = ref.watch(healthProvider);
     final docs = ref.watch(libraryProvider).value ?? const <Document>[];
-    final ready = docs.where((d) => d.status == 'ready').length;
+    final archive = archiveCount(docs);
     final link = linkState(health);
     final (linkText, linkColor) = switch (link) {
       LinkState.online => ('ONLINE', hud.okText),
@@ -332,7 +347,7 @@ class _Telemetry extends ConsumerWidget {
               children: [
                 const TextSpan(text: 'ARCHIVE: '),
                 TextSpan(
-                  text: '$ready ITEM${ready == 1 ? '' : 'S'}',
+                  text: archive,
                   style: strong.copyWith(color: scheme.onSurface),
                 ),
               ],

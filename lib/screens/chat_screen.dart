@@ -4,10 +4,12 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../api/api_client.dart';
 import '../api/models.dart';
 import '../models/personality.dart';
 import '../state/chat.dart';
 import '../state/documents.dart';
+import '../state/last_chat.dart';
 import '../state/prompts.dart';
 import '../state/settings.dart';
 import '../theme/app_theme.dart';
@@ -191,14 +193,20 @@ class _SessionTileState extends State<_SessionTile> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      widget.conversation.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: sel ? hud.accentText : scheme.onSurface,
+                    // Two lines show about 40 characters of the (up to 60)
+                    // opening words; one line made similar chats look the same.
+                    Tooltip(
+                      message: widget.conversation.title,
+                      waitDuration: const Duration(milliseconds: 600),
+                      child: Text(
+                        widget.conversation.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: sel ? hud.accentText : scheme.onSurface,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -237,6 +245,9 @@ class _ChatFrame extends ConsumerWidget {
     final chat = id == null ? null : ref.watch(chatProvider(id));
     final messages = chat?.value?.messages ?? const <Message>[];
     final sending = chat?.value?.sending ?? false;
+    // A chat that could not be loaded has nothing to send to: no composer or
+    // quick prompts (a message would only get a 404), just a way out.
+    final failed = chat != null && chat.hasError && !chat.hasValue;
 
     return HudFrame(
       clip: true,
@@ -246,19 +257,58 @@ class _ChatFrame extends ConsumerWidget {
           Expanded(
             child: switch (chat) {
               null || AsyncValue(value: ChatState(messages: [])) => const _Greeting(),
-              AsyncValue(:final error?) when !chat.hasValue => EmptyState(
-                icon: Icons.error_outline,
-                title: 'Could not load this chat',
-                body: '$error',
-              ),
+              AsyncValue(:final error?) when !chat.hasValue => _ChatLoadError(conversationId: id!, error: error),
               AsyncValue(hasValue: true) => _MessageList(conversationId: id!, messages: messages),
               _ => const Center(child: CircularProgressIndicator(strokeWidth: 2)),
             },
           ),
           if (sending) _TypingStrip(messages: messages),
-          _QuickPrompts(conversationId: id),
-          _Composer(conversationId: id, sending: sending),
+          if (!failed) ...[
+            _QuickPrompts(conversationId: id),
+            _Composer(conversationId: id, sending: sending),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+/// A chat that could not be loaded. Gone (404): it was deleted or the link is
+/// wrong, so offer a new session. Anything else (server down) may pass, so
+/// offer to try again rather than leave no way to continue.
+class _ChatLoadError extends ConsumerWidget {
+  const _ChatLoadError({required this.conversationId, required this.error});
+  final String conversationId;
+  final Object error;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final e = error;
+    final gone = e is ApiException && e.status == 404;
+    if (gone) {
+      return EmptyState(
+        icon: Icons.search_off,
+        title: 'This chat no longer exists',
+        body: 'It may have been deleted, or the link is wrong.',
+        action: FilledButton.icon(
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('New session'),
+          onPressed: () {
+            // Forget it, or CHAT would bring the user straight back here.
+            ref.read(lastChatProvider.notifier).set(null);
+            context.go('/chat');
+          },
+        ),
+      );
+    }
+    return EmptyState(
+      icon: Icons.error_outline,
+      title: 'Could not load this chat',
+      body: '$error',
+      action: OutlinedButton.icon(
+        icon: const Icon(Icons.refresh, size: 18),
+        label: const Text('Retry'),
+        onPressed: () => ref.invalidate(chatProvider(conversationId)),
       ),
     );
   }

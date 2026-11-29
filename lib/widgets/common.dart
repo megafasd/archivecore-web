@@ -165,10 +165,13 @@ class EmbeddingBars extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, this.body});
+  const EmptyState({super.key, required this.icon, required this.title, this.body, this.action});
   final IconData icon;
   final String title;
   final String? body;
+
+  /// A way out, shown under the text (e.g. "New session" on a missing chat).
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -186,6 +189,7 @@ class EmptyState extends StatelessWidget {
               const SizedBox(height: 6),
               Text(body!, style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.outline), textAlign: TextAlign.center),
             ],
+            if (action != null) ...[const SizedBox(height: 16), action!],
           ],
         ),
       ),
