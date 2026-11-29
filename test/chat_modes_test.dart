@@ -79,7 +79,7 @@ void main() {
     final text = _allText(tester);
     expect(text, contains('Paris.'));
     expect(find.text('References'), findsOneWidget);
-    expect(find.text('Q3 onboarding call'), findsOneWidget);
+    expect(find.text('q3_kickoff-call.mp4'), findsOneWidget);
     expect(text, isNot(contains('[1]')));
     expect(text, isNot(contains('0:05')));
   });
@@ -89,6 +89,40 @@ void main() {
     expect(find.text('[1] q3_kickoff-call.mp4 @ 0:05'), findsOneWidget);
     expect(find.text('References'), findsNothing);
     expect(_allText(tester), contains('[1]'));
+  });
+
+  group('a file attached twice (two documents, one name)', () {
+    Citation cite(int n, String doc) => Citation(
+      n: n,
+      chunkId: 'c$n',
+      documentId: doc,
+      filename: 'touch - alice phoebe lou.mp3',
+      modality: 'audio',
+      startMs: 21000,
+      endMs: 25000,
+      similarity: 0.7,
+      snippet: 'touch',
+      hasFrame: false,
+      cited: true,
+    );
+    final twice = Message(
+      id: 'a2',
+      role: 'assistant',
+      content: 'A love song [1][2].',
+      citations: [cite(1, 'doc-a'), cite(2, 'doc-b')],
+    );
+
+    testWidgets('Normal mode lists it once, by its real filename', (tester) async {
+      await _pump(tester, developerMode: false, message: twice);
+      expect(find.text('touch - alice phoebe lou.mp3'), findsOneWidget);
+      expect(find.text('Touch alice phoebe lou'), findsNothing);
+    });
+
+    testWidgets('Developer mode keeps one chip per cited passage', (tester) async {
+      await _pump(tester, developerMode: true, message: twice);
+      expect(find.text('[1] touch - alice phoebe lou.mp3 @ 0:21'), findsOneWidget);
+      expect(find.text('[2] touch - alice phoebe lou.mp3 @ 0:21'), findsOneWidget);
+    });
   });
 
   testWidgets('an answer keeps the personality that wrote it after a switch', (tester) async {

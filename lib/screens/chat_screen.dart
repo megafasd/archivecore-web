@@ -700,13 +700,14 @@ class MessageBubble extends ConsumerWidget {
     ];
   }
 
-  /// Normal mode: each cited source once, by a clean title, with no numbers or times.
+  /// Normal mode: each cited source once, by the filename the user uploaded,
+  /// with no numbers or times. Two items with the same name read as one.
   List<Widget> _references(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final seen = <String>{};
     final refs = [
       for (final c in message.citations)
-        if (c.cited && seen.add(c.documentId)) c,
+        if (c.cited && seen.add(c.filename)) c,
     ];
     if (refs.isEmpty) return const [];
     return [
@@ -720,7 +721,7 @@ class MessageBubble extends ConsumerWidget {
           for (final c in refs)
             Chip(
               avatar: Icon(modalityIcon(c.modality), size: 15, color: VisionHud.of(context).accentText),
-              label: Text(cleanTitle(c.filename), overflow: TextOverflow.ellipsis),
+              label: Text(c.filename, overflow: TextOverflow.ellipsis),
             ),
         ],
       ),
@@ -871,10 +872,30 @@ class _ComposerState extends ConsumerState<_Composer> {
   String? _queued;
 
   @override
+  void didUpdateWidget(_Composer old) {
+    super.didUpdateWidget(old);
+    // The chat page is reused across conversations. Switching from one existing
+    // chat to another starts with an empty draft; a new chat getting its id
+    // (null -> id, on the first message or attachment) keeps everything.
+    if (old.conversationId != null && old.conversationId != widget.conversationId) {
+      _text.clear();
+      _queued = null;
+    }
+  }
+
+  @override
   void dispose() {
     _text.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  /// Errors are reported through the messenger captured before the first await:
+  /// creating a chat navigates, and this state may be gone by the time it fails.
+  void _report(ScaffoldMessengerState messenger, Object e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text('$e'), backgroundColor: Theme.of(messenger.context).colorScheme.error),
+    );
   }
 
   /// Chats are created lazily, on the first message or attachment.
@@ -889,6 +910,7 @@ class _ComposerState extends ConsumerState<_Composer> {
     final text = (override ?? _text.text).trim();
     if (text.isEmpty || widget.sending || _queued != null) return;
     if (override == null) _text.clear();
+    final messenger = ScaffoldMessenger.of(context);
     try {
       final id = await _ensureConversation();
       // Files attached since the last message go out with this one; wait for them first.
@@ -898,9 +920,9 @@ class _ComposerState extends ConsumerState<_Composer> {
       }
       await _dispatch(id, text);
     } catch (e) {
-      if (mounted) showError(context, e);
+      _report(messenger, e);
     }
-    _focus.requestFocus();
+    if (mounted) _focus.requestFocus();
   }
 
   Future<void> _dispatch(String id, String text) async {
@@ -928,13 +950,17 @@ class _ComposerState extends ConsumerState<_Composer> {
   }
 
   Future<void> _attach() async {
+    final messenger = ScaffoldMessenger.of(context);
+    // Through the container, not this state's ref: the upload must finish even if
+    // this widget is rebuilt meanwhile (the provider keeps itself alive).
+    final container = ProviderScope.containerOf(context, listen: false);
     final files = await pickUploads();
     if (files.isEmpty) return;
     try {
       final id = await _ensureConversation();
-      await ref.read(attachmentsProvider(id).notifier).upload(files);
+      await container.read(attachmentsProvider(id).notifier).upload(files);
     } catch (e) {
-      if (mounted) showError(context, e);
+      _report(messenger, e);
     }
   }
 

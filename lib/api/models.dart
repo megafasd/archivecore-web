@@ -519,12 +519,3 @@ String stripCitations(String text, {bool streaming = false}) {
   final out = text.replaceAll(_citation, '');
   return streaming ? out.replaceFirst(_partialCitation, '') : out;
 }
-
-/// A readable title for a file name: `q3_kickoff-call.mp4` -> `Q3 onboarding call`.
-String cleanTitle(String filename) {
-  final dot = filename.lastIndexOf('.');
-  final stem = dot > 0 ? filename.substring(0, dot) : filename;
-  final words = stem.replaceAll(RegExp(r'[_-]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-  if (words.isEmpty) return filename;
-  return words[0].toUpperCase() + words.substring(1);
-}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -276,7 +278,7 @@ class _Telemetry extends ConsumerWidget {
               onTap: onShowHealth,
               child: Row(
                 children: [
-                  PingDot(color: hud.dark ? Tw.amber400 : Tw.cyan400, ping: link == LinkState.online),
+                  _LinkDot(link: link, color: hud.dark ? Tw.amber400 : Tw.cyan400),
                   const SizedBox(width: Gap.sm),
                   Text.rich(
                     TextSpan(
@@ -383,4 +385,43 @@ class _ThemePill extends ConsumerWidget {
       },
     );
   }
+}
+
+/// The header's link dot: still while the link state is unchanged, and pings
+/// for a few seconds when it changes (e.g. online -> offline) to draw the eye.
+class _LinkDot extends StatefulWidget {
+  const _LinkDot({required this.link, required this.color});
+  final LinkState link;
+  final Color color;
+
+  @override
+  State<_LinkDot> createState() => _LinkDotState();
+}
+
+class _LinkDotState extends State<_LinkDot> {
+  static const pingFor = Duration(seconds: 3);
+  bool _ping = false;
+  Timer? _timer;
+
+  @override
+  void didUpdateWidget(_LinkDot old) {
+    super.didUpdateWidget(old);
+    // "checking" is the first load, not a change worth pointing at.
+    if (old.link != widget.link && old.link != LinkState.checking) {
+      _timer?.cancel();
+      setState(() => _ping = true);
+      _timer = Timer(pingFor, () {
+        if (mounted) setState(() => _ping = false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PingDot(color: widget.color, ping: _ping);
 }

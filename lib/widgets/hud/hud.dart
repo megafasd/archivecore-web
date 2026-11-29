@@ -68,7 +68,9 @@ class HudFrame extends StatelessWidget {
           color: hud.panel,
           borderRadius: shape,
           border: Border.all(color: hud.dark ? scheme.outlineVariant : scheme.outlineVariant),
-          boxShadow: hud.dark ? const [BoxShadow(color: Color(0x8C000000), blurRadius: 30, offset: Offset(0, 8))] : null,
+          boxShadow: hud.dark
+              ? const [BoxShadow(color: Color(0x8C000000), blurRadius: 30, offset: Offset(0, 8))]
+              : null,
         ),
         foregroundDecoration: hud.dark
             ? BoxDecoration(
@@ -123,7 +125,11 @@ class Diamond extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Transform.rotate(
     angle: math.pi / 4,
-    child: SizedBox(width: size, height: size, child: ColoredBox(color: color)),
+    child: SizedBox(
+      width: size,
+      height: size,
+      child: ColoredBox(color: color),
+    ),
   );
 }
 
@@ -159,10 +165,8 @@ class HudSectionTitle extends StatelessWidget {
 }
 
 /// Mono label used as the right-hand part of a section title.
-Widget hudTrailing(BuildContext context, String text, {Color? color}) => Text(
-  text.toUpperCase(),
-  style: hudLabel(size: 10, color: color ?? Theme.of(context).colorScheme.outline),
-);
+Widget hudTrailing(BuildContext context, String text, {Color? color}) =>
+    Text(text.toUpperCase(), style: hudLabel(size: 10, color: color ?? Theme.of(context).colorScheme.outline));
 
 /// A small mono badge with a tinted fill and border.
 class HudTag extends StatelessWidget {
@@ -181,7 +185,10 @@ class HudTag extends StatelessWidget {
       borderRadius: BorderRadius.circular(4),
       border: border == null ? null : Border.all(color: border!),
     ),
-    child: Text(text.toUpperCase(), style: hudLabel(size: size, color: color, weight: FontWeight.w500, spacing: 0.6)),
+    child: Text(
+      text.toUpperCase(),
+      style: hudLabel(size: size, color: color, weight: FontWeight.w500, spacing: 0.6),
+    ),
   );
 }
 
@@ -236,36 +243,33 @@ class _GemState extends State<Gem> with SingleTickerProviderStateMixin {
     return AnimatedBuilder(
       animation: _c,
       builder: (_, _) {
+        // Only the glow breathes; the gem keeps its size (scaling read as zooming).
         final t = Curves.easeInOut.transform(_c.value);
-        final scale = 1 + 0.1 * t;
         final glow = widget.glow;
         final s = widget.size;
         final gradientCore = widget.coreGradient != null;
         return Transform.rotate(
           angle: math.pi / 4,
-          child: Transform.scale(
-            scale: scale,
-            child: Container(
-              width: s,
-              height: s,
-              decoration: BoxDecoration(
-                color: gradientCore ? null : widget.fill,
-                gradient: gradientCore
-                    ? LinearGradient(begin: Alignment.bottomLeft, end: Alignment.topRight, colors: widget.coreGradient!)
-                    : null,
-                borderRadius: BorderRadius.circular(2),
-                border: Border.all(color: widget.border),
-                boxShadow: glow == null
-                    ? null
-                    : [
-                        BoxShadow(color: glow, blurRadius: 14 + 12 * t),
-                      ],
-              ),
-              alignment: Alignment.center,
-              child: gradientCore || widget.core == null
-                  ? null
-                  : SizedBox(width: s * widget.coreFraction, height: s * widget.coreFraction, child: ColoredBox(color: widget.core!)),
+          child: Container(
+            width: s,
+            height: s,
+            decoration: BoxDecoration(
+              color: gradientCore ? null : widget.fill,
+              gradient: gradientCore
+                  ? LinearGradient(begin: Alignment.bottomLeft, end: Alignment.topRight, colors: widget.coreGradient!)
+                  : null,
+              borderRadius: BorderRadius.circular(2),
+              border: Border.all(color: widget.border),
+              boxShadow: glow == null ? null : [BoxShadow(color: glow, blurRadius: 14 + 12 * t)],
             ),
+            alignment: Alignment.center,
+            child: gradientCore || widget.core == null
+                ? null
+                : SizedBox(
+                    width: s * widget.coreFraction,
+                    height: s * widget.coreFraction,
+                    child: ColoredBox(color: widget.core!),
+                  ),
           ),
         );
       },
@@ -337,9 +341,14 @@ class _HexPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final k = size.width / 40;
-    final pts = [const Offset(20, 2), const Offset(36, 11), const Offset(36, 29), const Offset(20, 38), const Offset(4, 29), const Offset(4, 11)]
-        .map((o) => o * k)
-        .toList();
+    final pts = [
+      const Offset(20, 2),
+      const Offset(36, 11),
+      const Offset(36, 29),
+      const Offset(20, 38),
+      const Offset(4, 29),
+      const Offset(4, 11),
+    ].map((o) => o * k).toList();
     final p = Paint()
       ..color = color
       ..strokeWidth = 1.2
@@ -526,7 +535,11 @@ class _PingDotState extends State<PingDot> with SingleTickerProviderStateMixin {
                   ),
                 ),
               ),
-            Container(width: s, height: s, decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle)),
+            Container(
+              width: s,
+              height: s,
+              decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+            ),
           ],
         ),
       ),
@@ -540,10 +553,15 @@ void showHudToast(BuildContext context, String text) {
   if (overlay == null) return;
   _activeToast?.remove();
   late final OverlayEntry entry;
-  entry = OverlayEntry(builder: (_) => _HudToast(text: text, onDone: () {
-    if (_activeToast == entry) _activeToast = null;
-    if (entry.mounted) entry.remove();
-  }));
+  entry = OverlayEntry(
+    builder: (_) => _HudToast(
+      text: text,
+      onDone: () {
+        if (_activeToast == entry) _activeToast = null;
+        if (entry.mounted) entry.remove();
+      },
+    ),
+  );
   _activeToast = entry;
   overlay.insert(entry);
 }
@@ -602,7 +620,10 @@ class _HudToastState extends State<_HudToast> with SingleTickerProviderStateMixi
                 children: [
                   Diamond(color: hud.dark ? Tw.amber400 : Tw.cyan400),
                   const SizedBox(width: Gap.md),
-                  Text(widget.text.toUpperCase(), style: hudLabel(size: 12, color: Theme.of(context).colorScheme.onSurface)),
+                  Text(
+                    widget.text.toUpperCase(),
+                    style: hudLabel(size: 12, color: Theme.of(context).colorScheme.onSurface),
+                  ),
                 ],
               ),
             ),
@@ -673,7 +694,9 @@ class _HudPillState extends State<HudPill> {
             color: widget.active ? scheme.primaryContainer : hud.elevated,
             borderRadius: BorderRadius.circular(Radii.xs),
             border: Border.all(color: border),
-            boxShadow: hud.dark ? null : const [BoxShadow(color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1))],
+            boxShadow: hud.dark
+                ? null
+                : const [BoxShadow(color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1))],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -682,7 +705,10 @@ class _HudPillState extends State<HudPill> {
               if (widget.icon != null) Icon(widget.icon, size: 16, color: fg),
               if (widget.label != null) ...[
                 if (widget.icon != null || widget.leading != null) const SizedBox(width: 6),
-                Text(widget.label!.toUpperCase(), style: hudLabel(size: 12, color: fg, weight: FontWeight.w500, spacing: 0.5)),
+                Text(
+                  widget.label!.toUpperCase(),
+                  style: hudLabel(size: 12, color: fg, weight: FontWeight.w500, spacing: 0.5),
+                ),
               ],
             ],
           ),

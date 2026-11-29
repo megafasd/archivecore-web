@@ -26,16 +26,32 @@ final _router = GoRouter(
         child: child,
       ),
       routes: [
-        GoRoute(path: '/chat', builder: (_, _) => const ChatScreen()),
-        GoRoute(path: '/chat/:id', builder: (_, s) => ChatScreen(conversationId: s.pathParameters['id'])),
-        GoRoute(path: '/library', builder: (_, _) => const LibraryScreen()),
+        GoRoute(path: '/chat', pageBuilder: (_, _) => chatPage(null)),
+        GoRoute(path: '/chat/:id', pageBuilder: (_, s) => chatPage(s.pathParameters['id'])),
+        GoRoute(path: '/library', pageBuilder: (_, s) => fadePage(s, const LibraryScreen())),
         GoRoute(
           path: '/library/:id',
-          builder: (_, s) => ChunkInspectorScreen(documentId: s.pathParameters['id']!),
+          pageBuilder: (_, s) => fadePage(s, ChunkInspectorScreen(documentId: s.pathParameters['id']!)),
         ),
       ],
     ),
   ],
+);
+
+/// Both chat routes are one page (same key): the Navigator updates it in place,
+/// so opening a chat, or the first message moving `/chat` to `/chat/:id`, plays no
+/// transition and keeps the composer, sidebar and sessions state.
+Page<void> chatPage(String? conversationId) =>
+    NoTransitionPage(key: const ValueKey('chat-page'), child: ChatScreen(conversationId: conversationId));
+
+/// Other pages change with a short fade only (Flutter's default zooms on Windows).
+Page<void> fadePage(GoRouterState state, Widget child) => CustomTransitionPage(
+  key: state.pageKey,
+  child: child,
+  transitionDuration: const Duration(milliseconds: 150),
+  reverseTransitionDuration: const Duration(milliseconds: 150),
+  transitionsBuilder: (_, animation, _, child) =>
+      FadeTransition(opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut), child: child),
 );
 
 class RagApp extends ConsumerWidget {

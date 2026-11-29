@@ -434,7 +434,7 @@ class _MemoryFragments extends ConsumerWidget {
                 onTap: sending
                     ? null
                     : () {
-                        ref.read(promptOutboxProvider.notifier).send('Summarize ${cleanTitle(fragments[i].filename)}.');
+                        ref.read(promptOutboxProvider.notifier).send('Summarize ${fragments[i].filename}.');
                         _closeEndDrawer(context);
                       },
               ),
@@ -534,7 +534,7 @@ class _FragmentNodeState extends State<_FragmentNode> {
                 children: [
                   Expanded(
                     child: Text(
-                      '${widget.index.toString().padLeft(2, '0')} // ${cleanTitle(d.filename).toUpperCase()}',
+                      '${widget.index.toString().padLeft(2, '0')} // ${d.filename}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: hudLabel(

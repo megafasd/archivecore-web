@@ -50,12 +50,14 @@ class LibraryScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: Gap.lg),
                         UploadDropZone(
-                          onFiles: (files) => ref
-                              .read(libraryProvider.notifier)
-                              .upload(files)
-                              .catchError((Object e) {
-                                if (context.mounted) showError(context, e);
-                              }),
+                          onFiles: (files) {
+                            final messenger = ScaffoldMessenger.of(context);
+                            ref.read(libraryProvider.notifier).upload(files).catchError((Object e) {
+                              messenger.showSnackBar(
+                                SnackBar(content: Text('$e'), backgroundColor: t.colorScheme.error),
+                              );
+                            });
+                          },
                         ),
                         const SizedBox(height: Gap.xl),
                       ],

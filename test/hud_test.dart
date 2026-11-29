@@ -121,4 +121,22 @@ void main() {
       }
     }
   });
+
+  testWidgets('the pulsing gem glows but never changes size', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: const Center(child: Gem(size: 14, border: Colors.white, glow: Colors.amber, pulse: true)),
+      ),
+    );
+    final size = tester.getSize(find.byType(Gem));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getSize(find.byType(Gem)), size);
+      for (final t in tester.widgetList<Transform>(find.descendant(of: find.byType(Gem), matching: find.byType(Transform)))) {
+        // Only the 45 degree rotation; no scale component.
+        expect(t.transform.getMaxScaleOnAxis(), closeTo(1, 1e-9));
+      }
+    }
+  });
 }

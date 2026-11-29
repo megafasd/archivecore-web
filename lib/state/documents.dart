@@ -34,16 +34,26 @@ abstract class LiveDocumentsNotifier extends AsyncNotifier<List<Document>> {
 
   /// Uploads files one after another and starts following each one.
   /// Throws after the batch if any file was rejected, so the caller can show why.
+  ///
+  /// The provider stays alive for the whole batch, so an upload started by a
+  /// widget that goes away (e.g. the first attachment of a new chat, which
+  /// navigates) still lands in the list.
   Future<void> upload(List<UploadSource> files) async {
+    final link = ref.keepAlive();
     final errors = <String>[];
-    for (final f in files) {
-      try {
-        final doc = await uploadOne(f);
-        state = AsyncData([doc, ..._current]);
-        _watch(doc.id);
-      } catch (e) {
-        errors.add('${f.name}: $e');
+    try {
+      for (final f in files) {
+        try {
+          final doc = await uploadOne(f);
+          if (!ref.mounted) continue;
+          state = AsyncData([doc, ..._current]);
+          _watch(doc.id);
+        } catch (e) {
+          errors.add('${f.name}: $e');
+        }
       }
+    } finally {
+      link.close();
     }
     if (errors.isNotEmpty) throw Exception(errors.join('\n'));
   }

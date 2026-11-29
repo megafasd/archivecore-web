@@ -8,14 +8,6 @@ void main() {
     expect(formatMs(3726000), '1:02:06');
   });
 
-  test('cleanTitle makes a readable title from a file name', () {
-    expect(cleanTitle('q3_kickoff-call.mp4'), 'Q3 onboarding call');
-    expect(cleanTitle('band.mp3'), 'Band');
-    expect(cleanTitle('meeting__notes  -- final.txt'), 'Meeting notes final');
-    expect(cleanTitle('README'), 'README');
-    expect(cleanTitle('notes_v1.2.final.pdf'), 'Notes v1.2.final');
-  });
-
   test('stripCitations removes [n] markers but keeps links', () {
     expect(stripCitations('a [1] b'), 'a b');
     expect(stripCitations('Paris [1].'), 'Paris.');
