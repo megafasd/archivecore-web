@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../api/models.dart';
 import '../../state/chat.dart';
 import '../../state/documents.dart';
+import '../../state/last_chat.dart';
 import '../../state/settings.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/fonts.dart';
@@ -88,7 +89,15 @@ class HudHeader extends ConsumerWidget {
                           label: iconsOnly ? null : 'Chat',
                           tooltip: 'Chat',
                           active: onChat,
-                          onPressed: () => context.go('/chat'),
+                          // Back to the chat you were in (not a new one), unless it is gone.
+                          onPressed: () {
+                            final to = chatLocation(
+                              ref.read(lastChatProvider),
+                              ref.read(conversationsProvider).value,
+                            );
+                            if (to == '/chat') ref.read(lastChatProvider.notifier).set(null);
+                            context.go(to);
+                          },
                         ),
                         HudPill(
                           icon: Icons.inventory_2_outlined,

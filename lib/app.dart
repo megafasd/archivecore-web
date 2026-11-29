@@ -9,6 +9,7 @@ import 'screens/chunk_inspector_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/matrix_sidebar.dart';
 import 'state/documents.dart';
+import 'state/last_chat.dart';
 import 'state/settings.dart';
 import 'theme/app_theme.dart';
 import 'theme/fonts.dart';
@@ -74,17 +75,41 @@ class RagApp extends ConsumerWidget {
 
 /// Header on every route, the grid background, and the sessions / matrix
 /// drawers on narrow screens.
-class _Shell extends StatefulWidget {
+class _Shell extends ConsumerStatefulWidget {
   const _Shell({required this.location, required this.conversationId, required this.child});
   final String location;
   final String? conversationId;
   final Widget child;
 
   @override
-  State<_Shell> createState() => _ShellState();
+  ConsumerState<_Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<_Shell> {
+class _ShellState extends ConsumerState<_Shell> {
+  @override
+  void initState() {
+    super.initState();
+    _rememberChat();
+  }
+
+  @override
+  void didUpdateWidget(_Shell old) {
+    super.didUpdateWidget(old);
+    if (old.location != widget.location) _rememberChat();
+  }
+
+  /// An open chat becomes the "last chat"; a new empty chat clears it; other
+  /// pages (archive, inspector) leave it, so CHAT can return to it.
+  void _rememberChat() {
+    final location = widget.location;
+    if (!location.startsWith('/chat')) return;
+    final id = widget.conversationId;
+    // After this frame: providers must not change while the tree builds.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(lastChatProvider.notifier).set(id);
+    });
+  }
+
   final _scaffold = GlobalKey<ScaffoldState>();
 
   @override
