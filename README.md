@@ -1,5 +1,7 @@
 # frontend
 
+Part of a six-repo project (business-layer, service-layer, frontend, infra, rag-db-schema, common-proto) cloned side by side in one folder; see [Get the code](https://github.com/megafasd/infra#2-get-the-code).
+
 Flutter web client of the RAG chatbot. It talks only to the Business Layer (HTTP and server-sent events).
 
 ## Screens
