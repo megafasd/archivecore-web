@@ -24,4 +24,4 @@ flutter run -d chrome --dart-define=API_BASE=http://localhost:3000/rag/v1
 flutter test
 ```
 
-In Docker (see `../infra`), the image builds the web app and serves it with nginx on port 8080.
+In Docker (see `../archivecore-infra`), the image builds the web app and serves it with nginx on port 8080.
