@@ -234,7 +234,7 @@ class _Brand extends StatelessWidget {
               child: Text.rich(
                 TextSpan(
                   children: [
-                    const TextSpan(text: 'VISION '),
+                    const TextSpan(text: 'ARCHIVE CORE '),
                     TextSpan(
                       text: '//',
                       style: TextStyle(color: hud.dark ? Tw.amber400 : Tw.cyan600),

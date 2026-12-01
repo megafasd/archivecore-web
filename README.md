@@ -1,8 +1,8 @@
-# frontend
+# Archive Core: web app (archivecore-web)
 
-Part of a six-repo project (business-layer, service-layer, frontend, infra, rag-db-schema, common-proto) cloned side by side in one folder; see [Get the code](https://github.com/megafasd/infra#2-get-the-code).
+Part of **Archive Core**, a six-repo project (archivecore-bl-api, archivecore-sl-service, archivecore-web, archivecore-infra, archivecore-db-schema, archivecore-common-proto) cloned side by side in one folder; see [Get the code](https://github.com/megafasd/archivecore-infra#2-get-the-code).
 
-Flutter web client of the RAG chatbot. It talks only to the Business Layer (HTTP and server-sent events).
+Flutter web client of Archive Core. It talks only to the Business Layer (HTTP and server-sent events).
 
 ## Screens
 

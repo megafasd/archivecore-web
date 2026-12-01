@@ -1,11 +1,11 @@
 {
-    "name": "rag_chat",
-    "short_name": "rag_chat",
+    "name": "Archive Core",
+    "short_name": "Archive Core",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Ask your own files (documents, recordings, videos and photos) and every answer points to where it came from. Runs entirely on your machine.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
